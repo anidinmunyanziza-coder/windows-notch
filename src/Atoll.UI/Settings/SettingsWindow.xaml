@@ -5,28 +5,29 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:local="clr-namespace:Atoll.UI.Settings"
         mc:Ignorable="d"
-        Title="Atoll — Settings"
-        Width="900" Height="650"
+        Title="Atoll Settings"
+        Width="860" Height="640" MinWidth="720" MinHeight="460"
         WindowStartupLocation="CenterScreen"
-        Background="#0A0A0A"
-        Foreground="#E6E6E6"
+        Background="#161618"
+        Foreground="#F2F2F7"
         FontFamily="SF Pro Display, SF Pro Text, Segoe UI Variable, Segoe UI">
     <Window.Resources>
-        <!-- Dark scrollbar-less sidebar item -->
+        <!-- Sidebar item: rounded accent pill when selected (macOS System Settings). -->
         <Style x:Key="SectionItem" TargetType="ListBoxItem">
-            <Setter Property="Foreground" Value="#BBBBBB"/>
-            <Setter Property="Padding" Value="10 6"/>
-            <Setter Property="Margin" Value="8 0 8 1"/>
+            <Setter Property="Foreground" Value="#E5E5EA"/>
+            <Setter Property="Padding" Value="8 5"/>
+            <Setter Property="Margin" Value="10 0 10 2"/>
+            <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Bd" CornerRadius="6"
+                        <Border x:Name="Bd" CornerRadius="7"
                                 Background="Transparent" Padding="{TemplateBinding Padding}">
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#222222"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#2A2A2D"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="#0A84FF"/>
@@ -196,51 +197,53 @@
         </Style>
     </Window.Resources>
 
-    <Grid>
+    <Grid Background="#161618">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="250"/>
+            <ColumnDefinition Width="220"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <!-- Sections sidebar -->
-        <Border Grid.Column="0" Background="#161616">
+        <!-- Sidebar -->
+        <Border Grid.Column="0" Background="#1F1F21" BorderBrush="#2A2A2D" BorderThickness="0 0 1 0">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="SETTINGS"
-                           FontSize="11" FontWeight="Bold" Foreground="#666666"
-                           Margin="16 16 16 12"/>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="20 20 16 16">
+                    <Border Width="30" Height="14" CornerRadius="7" Background="#000000"
+                            BorderBrush="#3A3A3C" BorderThickness="1" VerticalAlignment="Center"/>
+                    <TextBlock Text="Atoll" FontSize="15" FontWeight="SemiBold" Margin="10 0 0 0"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
                 <ListBox x:Name="SectionList" BorderThickness="0" Background="Transparent"
-                         FontSize="12" Foreground="#BBBBBB"
-                         ItemContainerStyle="{StaticResource SectionItem}"
+                         FontSize="13" ItemContainerStyle="{StaticResource SectionItem}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         ScrollViewer.CanContentScroll="False"
-                         VirtualizingStackPanel.IsVirtualizing="False"
                          AutomationProperties.Name="Settings Sections">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"
-                                       ToolTip="{Binding}"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Border Width="22" Height="22" CornerRadius="6">
+                                    <Border.Background>
+                                        <SolidColorBrush Color="{Binding Tint}"/>
+                                    </Border.Background>
+                                    <TextBlock Text="{Binding Glyph}" FontSize="12" Foreground="White"
+                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Text="{Binding Title}" Margin="10 0 0 0" VerticalAlignment="Center"/>
+                            </StackPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
             </DockPanel>
         </Border>
 
-        <!-- Settings content -->
-        <Border Grid.Column="1" Background="#0A0A0A">
-            <ScrollViewer VerticalScrollBarVisibility="Auto"
-                          HorizontalScrollBarVisibility="Disabled" Padding="0 0 4 0">
-                <StackPanel Margin="28 26 28 28">
-                    <TextBlock x:Name="SectionTitle" Text=""
-                               FontSize="22" FontWeight="Bold" Foreground="#FFFFFF"
-                               Margin="0 0 0 2"/>
-                    <TextBlock x:Name="SectionSubtitle" Text=""
-                               FontSize="12.5" Foreground="#6E6E73" Margin="0 0 0 18"/>
-                    <!-- Grouped card, macOS Settings style -->
-                    <Border Background="#1A1A1C" CornerRadius="10" Padding="14 2 14 2">
-                        <ItemsControl x:Name="SettingsList" BorderThickness="0"/>
-                    </Border>
-                </StackPanel>
-            </ScrollViewer>
-        </Border>
+        <!-- Page -->
+        <ScrollViewer x:Name="PageScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="32 26 32 32" MaxWidth="640" HorizontalAlignment="Stretch">
+                <TextBlock x:Name="PageTitle" FontSize="24" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+                <TextBlock x:Name="PageSubtitle" FontSize="13" Foreground="#8E8E93" Margin="0 4 0 6"
+                           TextWrapping="Wrap"/>
+                <StackPanel x:Name="Groups"/>
+            </StackPanel>
+        </ScrollViewer>
     </Grid>
 </Window>

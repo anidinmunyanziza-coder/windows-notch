@@ -4,12 +4,6 @@
     <ProjectReference Include="..\Atoll.Core\Atoll.Core.csproj" />
     <ProjectReference Include="..\Atoll.Services\Atoll.Services.csproj" />
     <ProjectReference Include="..\Atoll.Platform.Windows\Atoll.Platform.Windows.csproj" />
-    <Content Include="Settings/settings-schema.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="Settings/enum-options.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
   </ItemGroup>
 
   <PropertyGroup>

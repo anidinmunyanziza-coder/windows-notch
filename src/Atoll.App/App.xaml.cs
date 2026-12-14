@@ -17,6 +17,7 @@ using Atoll.Services.Productivity.Clipboard;
 using Atoll.Services.Settings;
 using Atoll.Services.SystemMonitoring;
 using Atoll.Platform.Windows.Input;
+using Atoll.Platform.Windows.Interop;
 using Atoll.Platform.Windows.Shell;
 using Atoll.Platform.Windows.Windowing;
 using Atoll.UI;
@@ -143,6 +144,7 @@ public partial class App : Application
             ShowSettingsWindow(_host.Services);
 
         WireShortcuts(_host.Services, shell);
+        WireClaps(settingsService, _host.Services.GetRequiredService<ILogger>());
         WireTray(_host.Services, shell);
     }
 
@@ -260,6 +262,82 @@ public partial class App : Application
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show();
         _settingsWindow.Activate();
+    }
+
+    // ------------------------------------------------------------------
+    // Clap actions: one or two claps open what the user picked in Settings
+    // ------------------------------------------------------------------
+
+    private static ClapDetector? _claps;
+
+    private static void WireClaps(ISettingsService settings, ILogger logger)
+    {
+        void Apply()
+        {
+            var on = settings.Get("enableClapDetection", false);
+            if (on && _claps is null)
+            {
+                var claps = new ClapDetector();
+                claps.Clapped += n =>
+                {
+                    logger.LogInfo($"Clap x{n}");
+                    var key = n switch { 1 => "clapOneAction", 2 => "clapTwoAction", _ => null };
+                    if (key is not null) RunClapAction(settings.Get(key, key == "clapOneAction" ? "browser" : ""), logger);
+                };
+                if (claps.Start()) _claps = claps;
+                else logger.LogWarn("Clap detection: no microphone could be opened");
+            }
+            else if (!on && _claps is not null)
+            {
+                _claps.Dispose();
+                _claps = null;
+            }
+            if (_claps is not null)
+                _claps.Sensitivity = settings.Get("clapSensitivity", 50.0) / 100.0;
+        }
+
+        Apply();
+        settings.SettingChanged += (_, e) =>
+        {
+            if (e.Key is "enableClapDetection" or "clapSensitivity")
+                Current.Dispatcher.BeginInvoke(Apply);
+        };
+        Current.Exit += (_, _) => _claps?.Dispose();
+    }
+
+    /// <summary>"browser" opens the default browser; anything else (an app,
+    /// shortcut, file or URL) goes to the shell as-is. Empty does nothing.</summary>
+    private static void RunClapAction(string action, ILogger logger)
+    {
+        if (string.IsNullOrWhiteSpace(action)) return;
+        var target = action == "browser" ? DefaultBrowserPath() ?? "https://www.google.com" : action;
+        try
+        {
+            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarn($"Clap action '{target}' failed: {ex.Message}");
+        }
+    }
+
+    private static string? DefaultBrowserPath()
+    {
+        try
+        {
+            using var choice = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice");
+            if (choice?.GetValue("ProgId") is not string progId) return null;
+            using var command = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey($@"{progId}\shell\open\command");
+            var line = (command?.GetValue(null) as string)?.Trim();
+            if (string.IsNullOrEmpty(line)) return null;
+            var exe = line.StartsWith('"') ? line[1..line.IndexOf('"', 1)] : line.Split(' ')[0];
+            return System.IO.File.Exists(exe) ? exe : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static void OpenUrl(string url)

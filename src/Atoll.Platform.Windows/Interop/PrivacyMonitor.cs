@@ -58,11 +58,15 @@ public sealed class PrivacyMonitor : IDisposable
         }
     }
 
+    // NonPackaged entries are named after the exe path with '\\' turned into '#'.
+    private static readonly string Self = (Environment.ProcessPath ?? string.Empty).Replace('\\', '#');
+
     private static bool AnyActive(RegistryKey parent, string? skip)
     {
         foreach (var name in parent.GetSubKeyNames())
         {
-            if (name == skip) continue;
+            // Atoll's own mic use (clap detection) must not light the mic dot.
+            if (name == skip || string.Equals(name, Self, StringComparison.OrdinalIgnoreCase)) continue;
             using var app = parent.OpenSubKey(name);
             if (app?.GetValue("LastUsedTimeStop") is long stop && stop == 0
                 && app.GetValue("LastUsedTimeStart") is long start && start != 0)
