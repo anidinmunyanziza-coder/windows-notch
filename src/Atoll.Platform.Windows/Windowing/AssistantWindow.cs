@@ -37,19 +37,31 @@ namespace Atoll.Platform.Windows.Windowing;
 public sealed class AssistantWindow : Window
 {
     private const double BoxW = 720;
-    private const double PillW = 380, PillH = 44;
-    private const double CardW = 500, CardMaxH = 420, CardR = 24;
-    private const double DropD = 38, BlobD = 30;
-    /// <summary>Where the pill comes to rest: this far down the screen.</summary>
-    private const double RestFraction = 0.62;
-    private const double FallSeconds = 0.72, ReturnSeconds = 0.48;
+    private const double PillW = 340, PillH = 40;
+    private const double CardW = 420, CardMaxH = 300, CardR = 22;
+    private const double DropD = 34, BlobD = 28;
+    /// <summary>Gap between the notch and the pill, which hangs just below it.</summary>
+    private const double NotchGap = 12;
+    private const double FallSeconds = 0.42, ReturnSeconds = 0.36;
     private double _boxH = 900;
 
     private enum Phase { Hidden, Dropping, Input, Thinking, Answer, Leaving }
 
     private readonly IAssistantService _ai;
     private readonly List<ChatTurn> _history = new();
-    private Phase _phase = Phase.Hidden;
+    private Phase _phaseValue = Phase.Hidden;
+    /// <summary>The notch buddy looks up in thought while the assistant thinks.</summary>
+    private Phase _phase
+    {
+        get => _phaseValue;
+        set
+        {
+            if (value == _phaseValue) return;
+            var was = _phaseValue == Phase.Thinking;
+            _phaseValue = value;
+            if (was != (value == Phase.Thinking)) BuddySignals.SetThinking(!was);
+        }
+    }
     private bool _leavingInward;
     private bool _keyMode;
     private CancellationTokenSource? _cts;
@@ -75,6 +87,12 @@ public sealed class AssistantWindow : Window
     private readonly Path _shape = new() { Fill = Brushes.Black, Stroke = Frozen(Color.FromArgb(0x16, 0xFF, 0xFF, 0xFF)), StrokeThickness = 1 };
     private readonly Ellipse _glow = new();
     private readonly RotateTransform _glowSpin = new(0, 0.5, 0.5);
+    // Apple Intelligence rim: a turning rainbow edge (sharp line + soft bloom)
+    // while the field is waiting for input or the answer is on its way.
+    private readonly Path _rim = new() { StrokeThickness = 1.6, IsHitTestVisible = false, Opacity = 0 };
+    private readonly Path _rimBloom = new() { StrokeThickness = 7, IsHitTestVisible = false, Opacity = 0, Effect = new BlurEffect { Radius = 12 } };
+    private readonly RotateTransform _rimSpin = new(0, 0.5, 0.5);
+    private double _a, _va;
     private readonly Grid _pillContent = new() { Opacity = 0 };
     private readonly Grid _cardContent = new() { Opacity = 0 };
     private readonly TextBox _input;
@@ -119,6 +137,21 @@ public sealed class AssistantWindow : Window
             },
         };
         _glow.Effect = new BlurEffect { Radius = 13 };
+        var rimBrush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0), EndPoint = new Point(1, 1),
+            RelativeTransform = _rimSpin,
+            GradientStops =
+            {
+                new GradientStop(Color.FromRgb(0x5A, 0xC8, 0xFA), 0),
+                new GradientStop(Color.FromRgb(0xAF, 0x52, 0xDE), 0.3),
+                new GradientStop(Color.FromRgb(0xFF, 0x2D, 0x55), 0.55),
+                new GradientStop(Color.FromRgb(0xFF, 0x9F, 0x0A), 0.8),
+                new GradientStop(Color.FromRgb(0x5A, 0xC8, 0xFA), 1),
+            },
+        };
+        _rim.Stroke = rimBrush;
+        _rimBloom.Stroke = rimBrush;
         _glow.Opacity = 0;
         _glow.IsHitTestVisible = false;
         _shape.Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 26, ShadowDepth = 4, Opacity = 0.5 };
@@ -160,49 +193,72 @@ public sealed class AssistantWindow : Window
         {
             FontSize = 12.5, FontWeight = FontWeights.Medium, FontFamily = Ui,
             Foreground = Frozen(Color.FromArgb(0x8C, 0xFF, 0xFF, 0xFF)),
-            TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(22, 16, 22, 8),
+            TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
         };
+        var questionRow = new DockPanel { Margin = new Thickness(18, 14, 18, 6), Height = 18 };
+        var miniSparkle = new Path
+        {
+            Data = sparkle.Data, Width = 11, Height = 11, Stretch = Stretch.Uniform,
+            Fill = sparkle.Fill, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center,
+        };
+        DockPanel.SetDock(miniSparkle, Dock.Left);
+        questionRow.Children.Add(miniSparkle);
+        questionRow.Children.Add(_question);
         _answer = new TextBlock
         {
-            FontSize = 14.5, FontFamily = Ui, Foreground = Frozen(Color.FromArgb(0xF0, 0xFF, 0xFF, 0xFF)),
-            TextWrapping = TextWrapping.Wrap, LineHeight = 21,
+            FontSize = 14, FontFamily = Ui, Foreground = Frozen(Color.FromArgb(0xF0, 0xFF, 0xFF, 0xFF)),
+            TextWrapping = TextWrapping.Wrap, LineHeight = 20,
         };
         _answerScroll = new ScrollViewer
         {
             Content = _answer, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
-            Margin = new Thickness(22, 0, 22, 0), PanningMode = PanningMode.VerticalOnly,
+            Margin = new Thickness(18, 0, 18, 0), PanningMode = PanningMode.VerticalOnly,
         };
-        _followUp = PlainBox(14);
+        _followUp = PlainBox(13.5);
+        _followUp.Margin = new Thickness(0, 0, 34, 0);
         _followPlaceholder = new TextBlock
         {
-            Text = "Ask a follow-up…", FontSize = 14, FontFamily = Ui, IsHitTestVisible = false,
+            Text = "Ask a follow-up…", FontSize = 13.5, FontFamily = Ui, IsHitTestVisible = false,
             Foreground = Frozen(Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF)), VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(2, 0, 0, 0),
         };
         _followUp.TextChanged += (_, _) =>
             _followPlaceholder.Visibility = _followUp.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        var hint = new TextBlock
+        // arrow.up.circle.fill send button, iMessage-style.
+        var send = new Border
         {
-            Text = "esc", FontSize = 11, FontFamily = Ui, Foreground = Frozen(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF)),
+            Width = 26, Height = 26, CornerRadius = new CornerRadius(13),
+            Background = Frozen(Color.FromRgb(0x0A, 0x84, 0xFF)), Cursor = Cursors.Hand,
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+            Child = new Path
+            {
+                Data = Geometry.Parse("M 6,1 V 11 M 1.6,5.4 L 6,1 L 10.4,5.4"), Width = 11, Height = 11,
+                Stretch = Stretch.Uniform, Stroke = Brushes.White, StrokeThickness = 1.9,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round,
+            },
         };
-        var footerGrid = new Grid { Children = { _followUp, _followPlaceholder, hint } };
+        send.MouseLeftButtonUp += (_, _) => { if (_phase == Phase.Answer) Submit(_followUp.Text); };
+        var footerGrid = new Grid { Children = { _followUp, _followPlaceholder, send } };
         _footer = new Border
         {
-            BorderBrush = Frozen(Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(0, 1, 0, 0),
-            Padding = new Thickness(22, 0, 22, 0), Height = 46, Child = footerGrid, Opacity = 0,
+            Background = Frozen(Color.FromRgb(0x1C, 0x1C, 0x1E)),
+            BorderBrush = Frozen(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(0.8),
+            CornerRadius = new CornerRadius(18), Margin = new Thickness(10, 4, 10, 10),
+            Padding = new Thickness(14, 0, 5, 0), Height = 36, Child = footerGrid, Opacity = 0,
         };
         _cardContent.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _cardContent.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         _cardContent.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Grid.SetRow(_answerScroll, 1);
         Grid.SetRow(_footer, 2);
-        _cardContent.Children.Add(_question);
+        _cardContent.Children.Add(questionRow);
         _cardContent.Children.Add(_answerScroll);
         _cardContent.Children.Add(_footer);
 
+        _root.Children.Add(_rimBloom);
         _root.Children.Add(_glow);
         _root.Children.Add(_shape);
+        _root.Children.Add(_rim);
         _root.Children.Add(_pillContent);
         _root.Children.Add(_cardContent);
         Content = _root;
@@ -280,7 +336,6 @@ public sealed class AssistantWindow : Window
         _boxH = work.Height;
         _workH = work.Height;
         var winTop = work.Top;
-        var restY = work.Height * RestFraction;
         double winLeft;
         switch (n.Dock)
         {
@@ -288,21 +343,21 @@ public sealed class AssistantWindow : Window
                 winLeft = work.Left;
                 _anchor = new Point(notch.Right - winLeft, notch.Top + notch.Height / 2 - winTop);
                 _dir = new Vector(1, 0);
-                _pillCentre = new Point(_anchor.X + 40 + PillW / 2, restY);
+                _pillCentre = new Point(_anchor.X + NotchGap + PillW / 2, Math.Max(_anchor.Y, PillH / 2 + NotchGap));
                 _cardCx = _pillCentre.X - PillW / 2 + CardW / 2;
                 break;
             case NotchDock.Right:
                 winLeft = work.Right - BoxW;
                 _anchor = new Point(notch.Left - winLeft, notch.Top + notch.Height / 2 - winTop);
                 _dir = new Vector(-1, 0);
-                _pillCentre = new Point(_anchor.X - 40 - PillW / 2, restY);
+                _pillCentre = new Point(_anchor.X - NotchGap - PillW / 2, Math.Max(_anchor.Y, PillH / 2 + NotchGap));
                 _cardCx = _pillCentre.X + PillW / 2 - CardW / 2;
                 break;
             default:
                 winLeft = Math.Clamp(notch.Left + notch.Width / 2 - BoxW / 2, work.Left, work.Right - BoxW);
                 _anchor = new Point(notch.Left + notch.Width / 2 - winLeft, notch.Bottom - winTop);
                 _dir = new Vector(0, 1);
-                _pillCentre = new Point(_anchor.X, restY);
+                _pillCentre = new Point(_anchor.X, _anchor.Y + NotchGap + PillH / 2);
                 _cardCx = _pillCentre.X;
                 break;
         }
@@ -416,6 +471,33 @@ public sealed class AssistantWindow : Window
             return;
         }
 
+        if (NotchWindow.IsThanks(text)) BuddySignals.React(BuddyReaction.Love);
+
+        // "open spotify" / "close chrome": handled here, no AI round trip.
+        // Unmatched names fall through to the AI.
+        string? done = null;
+        if (AppLauncher.IsCommand(text))
+        {
+            _phase = Phase.Thinking; // blob while the app closes
+            Fade(_pillContent, 0, 140);
+            Fade(_cardContent, 0, 140);
+            done = await AppLauncher.TryRunAsync(text);
+            if (_phase != Phase.Thinking) return; // dismissed meanwhile
+            Console.WriteLine($"[{DateTime.UtcNow:HH:mm:ss.fff}] INFO  App command \"{text}\" -> {done ?? "(no match, sent to AI)"}");
+        }
+        if (done is not null)
+        {
+            _question.Text = text;
+            _answerRaw = done;
+            RenderAnswer();
+            _input.Text = "";
+            _followUp.Text = "";
+            ShowCard();
+            Fade(_footer, 1, 220);
+            _followUp.Focus();
+            return;
+        }
+
         _history.Add(new ChatTurn("user", text));
         _question.Text = text;
         _answerRaw = "";
@@ -513,10 +595,10 @@ public sealed class AssistantWindow : Window
         }
 
         // Card grows to fit (up to a max, then the answer scrolls).
-        _answer.Measure(new Size(CardW - 44, double.PositiveInfinity));
-        var questionH = 16 + 8 + 18;
-        _cardH = Math.Clamp(questionH + _answer.DesiredSize.Height + 14 + 46, 120, CardMaxH);
-        if (_answer.DesiredSize.Height > _cardH - questionH - 60) _answerScroll.ScrollToEnd();
+        _answer.Measure(new Size(CardW - 36, double.PositiveInfinity));
+        const double questionH = 14 + 18 + 6, footerH = 4 + 36 + 10;
+        _cardH = Math.Clamp(questionH + _answer.DesiredSize.Height + 8 + footerH, 110, CardMaxH);
+        if (_answer.DesiredSize.Height > _cardH - questionH - footerH - 8) _answerScroll.ScrollToEnd();
     }
 
     // ==================================================================
@@ -548,6 +630,7 @@ public sealed class AssistantWindow : Window
 
         // ── targets for the phase ───────────────────────────────────────
         double tx = _pillCentre.X, ty = _pillCentre.Y, tw, th, tr, tk = 0, tg = 0;
+        var ta = _phase is Phase.Input or Phase.Thinking ? 1.0 : 0.0;
         double resp = 0.42, damp = 0.8;
         switch (_phase)
         {
@@ -607,9 +690,10 @@ public sealed class AssistantWindow : Window
         Spring(ref _r, ref _vr, tr, resp, damp, dt);
         Spring(ref _k, ref _vk, tk, 0.6, 0.9, dt);
         Spring(ref _g, ref _vg, tg, 0.7, 0.95, dt);
+        Spring(ref _a, ref _va, ta, 0.5, 1.0, dt);
 
         var moving = Math.Abs(_vcx) + Math.Abs(_vcy) + Math.Abs(_vw) + Math.Abs(_vh) + Math.Abs(_vr) > 0.3
-                     || Math.Abs(_vk) + Math.Abs(_vg) > 0.003 || _k > 0.01 || _g > 0.01;
+                     || Math.Abs(_vk) + Math.Abs(_vg) + Math.Abs(_va) > 0.003 || _k > 0.01 || _g > 0.01 || _a > 0.01;
         if (!moving && _drawnSettled) return;
         _drawnSettled = !moving;
         Draw();
@@ -676,6 +760,11 @@ public sealed class AssistantWindow : Window
         group.Children.Add(_k > 0.02 ? Blob(rect, _k, _time) : new RectangleGeometry(rect, r, r));
         if (Neck() is { } neck) group.Children.Add(neck);
         _shape.Data = group;
+        _rim.Data = _rimBloom.Data = group;
+        var a = Math.Clamp(_a, 0, 1);
+        _rim.Opacity = a;
+        _rimBloom.Opacity = a * (0.45 + 0.15 * Math.Sin(_time * 2.2));
+        _rimSpin.Angle = _time * 60 % 360;
 
         // aura around the thinking blob
         var gd = Math.Max(w, h) + 16;
@@ -766,6 +855,8 @@ public sealed class AssistantWindow : Window
         StopRendering();
         _phase = Phase.Hidden;
         _shape.Data = null;
+        _rim.Data = _rimBloom.Data = null;
+        _a = _va = 0;
         _glow.Opacity = 0;
         Hide();
     }

@@ -281,6 +281,7 @@ public partial class App : Application
                 claps.Clapped += n =>
                 {
                     logger.LogInfo($"Clap x{n}");
+                    Atoll.Platform.Windows.Windowing.BuddySignals.React(Atoll.Platform.Windows.Windowing.BuddyReaction.Clap);
                     var key = n switch { 1 => "clapOneAction", 2 => "clapTwoAction", _ => null };
                     if (key is not null) RunClapAction(settings.Get(key, key == "clapOneAction" ? "browser" : ""), logger);
                 };

@@ -218,6 +218,7 @@ public partial class NotchWindow
         if (!_dragArmed) return;
         _dragArmed = false;
         ReleaseMouseCapture();
+        if (TryRevealNoticeFile()) return; // a click on a download notice
         OpenNotch(); // a plain click
     }
 
@@ -327,6 +328,7 @@ public partial class NotchWindow
     private void EndDrag()
     {
         if (_landing) return;
+        BuddyAfterDrag();
         _dragArmed = false;
         NativeMethods.GetCursorPos(out var p);
         var x = p.X / DipScaleX;

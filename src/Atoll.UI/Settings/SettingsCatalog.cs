@@ -72,6 +72,13 @@ public static class SettingsCatalog
         {
             Group(null,
                 Toggle("showNotHumanFace", "Idle face", true, "A little face lives in the notch when nothing is playing."),
+                Choice("buddyLook", "Look", "classic", new[]
+                {
+                    new SettingOption("classic", "Classic"),
+                    new SettingOption("cat", "Cat"),
+                    new SettingOption("robot", "Robot"),
+                    new SettingOption("bear", "Bear"),
+                }, dependsOn: "showNotHumanFace"),
                 Toggle("enableLyrics", "Live lyrics", true, "Synced lyrics in a capsule beside the notch while music plays.")),
             Group("System HUD",
                 Toggle("enableSystemHUD", "Volume and brightness", true, "Replaces the Windows volume and brightness pop-ups."),
@@ -86,6 +93,10 @@ public static class SettingsCatalog
                 Toggle("enableCapsLockIndicator", "Caps Lock", true),
                 Toggle("showCapsLockLabel", "Caps Lock label", false, "Adds the words “Caps Lock” next to the icon.",
                     dependsOn: "enableCapsLockIndicator")),
+            Group("Notices",
+                Toggle("showDownloadNotices", "Finished downloads", true, "Shows the file name when a download in your Downloads folder finishes."),
+                Toggle("showNetworkNotices", "Network changes", true, "Wi-Fi or Ethernet connected, offline, and VPN on or off."),
+                Toggle("showFocusNotices", "Do not disturb", true, "Shows when Do not disturb or Focus turns on or off.")),
         }),
 
         new SettingsPage("Tabs", "", C(0xBF5AF2), "Tabs in the open notch, and their options.", new[]

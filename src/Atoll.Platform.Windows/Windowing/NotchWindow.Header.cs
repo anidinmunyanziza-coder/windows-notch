@@ -80,6 +80,14 @@ public partial class NotchWindow
         return group;
     }
 
+    /// <summary>cup.and.saucer: mug with handle, saucer and two steam wisps.</summary>
+    private static readonly Geometry CupGlyph = Geometry.Parse(
+        "M 5,8.5 H 16 V 13 C 16,15.8 13.8,18 11,18 H 10 C 7.2,18 5,15.8 5,13 Z " +
+        "M 16,10 H 17.4 C 18.8,10 19.8,11 19.8,12.2 C 19.8,13.4 18.8,14.4 17.4,14.4 H 15.8 " +
+        "M 3.6,20.6 H 17.4 M 8.6,3.6 V 5.6 M 12.4,3.6 V 5.6");
+
+    private static readonly Brush AwakeAmber = FrozenBrush(Color.FromRgb(0xFF, 0xB3, 0x40));
+
     private static readonly Geometry BoltGlyph = Geometry.Parse("M 6.6,0 L 1.4,6.4 H 4.6 L 3.6,11 L 8.8,4.6 H 5.6 Z");
 
     // ────────────────────────────────────────────────────────────────────────
@@ -151,6 +159,22 @@ public partial class NotchWindow
         };
         panel.Children.Add(HeaderIconButton(ClipboardGlyph, "Clipboard", (_, _) => SwitchToTab(NotchView.Clipboard)));
         panel.Children.Add(HeaderIconButton(EyedropperGlyph, "Pick a colour", (_, _) => PickScreenColor()));
+        // Keep Awake: the cup plus a small time-left badge while on.
+        var awake = _awakeButton = HeaderIconButton(CupGlyph, "Keep awake", (_, _) => CycleKeepAwake());
+        _awakeBadge = new TextBlock
+        {
+            FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = AwakeAmber,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0, 1, 0),
+            IsHitTestVisible = false,
+        };
+        System.Windows.Documents.Typography.SetNumeralAlignment(_awakeBadge, FontNumeralAlignment.Tabular);
+        var cup = (UIElement)awake.Content;
+        awake.Content = null; // detach before re-parenting
+        awake.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { cup, _awakeBadge } };
+        awake.Width = double.NaN;
+        awake.MinWidth = 26;
+        panel.Children.Add(awake);
+        RefreshAwakeUi();
         panel.Children.Add(HeaderIconButton(GearGlyph, "Settings", (_, _) => _shell!.RequestOpenSettings()));
         panel.Children.Add(new Border { Width = 10 }); // gap before battery
         panel.Children.Add(battery);

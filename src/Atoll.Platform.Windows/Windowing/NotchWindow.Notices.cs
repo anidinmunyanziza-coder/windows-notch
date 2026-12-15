@@ -1,0 +1,143 @@
+using System;
+using System.IO;
+using System.Windows.Media;
+using Atoll.Core.Models;
+using Atoll.Platform.Windows.Interop;
+
+namespace Atoll.Platform.Windows.Windowing;
+
+/// <summary>
+/// Short closed-notch notices (picked colour, finished download, network and
+/// Focus changes). A notice raised while the notch is open still shows if the
+/// notch closes before it expires.
+/// </summary>
+public partial class NotchWindow
+{
+    private static readonly Color NoticeGreen = Color.FromRgb(0x30, 0xD1, 0x58);
+    private static readonly Color NoticeBlue = Color.FromRgb(0x0A, 0x84, 0xFF);
+    private static readonly Color NoticeRed = Color.FromRgb(0xFF, 0x45, 0x3A);
+    private static readonly Color NoticeIndigo = Color.FromRgb(0x8E, 0x8C, 0xFF);
+    private static readonly Color NoticeGrey = Color.FromRgb(0xAE, 0xAE, 0xB2);
+
+    private Notice? _notice;
+    private DateTime _noticeShownUntil = DateTime.MinValue;
+    private System.Windows.Threading.DispatcherTimer? _noticeTimer;
+
+    private bool NoticeActive => _notice is not null && DateTime.UtcNow < _noticeShownUntil;
+
+    /// <summary>Total bytes of downloads in progress; null when none.</summary>
+    private long? _downloadBytes;
+
+    private Notice DownloadingNotice => new(ClosedNoticeActivity.DownloadGlyph, NoticeBlue, FormatBytes(_downloadBytes ?? 0));
+
+    /// <summary>A notice with a file holds the hover-open so it can be clicked.</summary>
+    private bool HoldHoverForNotice =>
+        _vm.State != NotchState.Open && _closedActivity == ClosedPillActivity.Notice && NoticeActive && _notice!.Path is not null;
+
+    private static string FormatBytes(long b) =>
+        b >= 1L << 30 ? $"{b / (double)(1L << 30):0.00} GB"
+        : b >= 1L << 20 ? $"{b / (double)(1L << 20):0.0} MB"
+        : $"{Math.Max(1, b >> 10)} KB";
+
+    /// <summary>Click on a download notice: show the file in Explorer.</summary>
+    private bool TryRevealNoticeFile()
+    {
+        if (!HoldHoverForNotice || _notice!.Path is not { } path) return false;
+        _noticeShownUntil = DateTime.MinValue;
+        UpdateContent();
+        try
+        {
+            System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\"");
+        }
+        catch (Exception ex) { _logger?.LogWarn($"Reveal {path} failed: {ex.Message}"); }
+        return true;
+    }
+
+    private void ShowNotice(Notice notice, double seconds = 3)
+    {
+        _logger?.LogInfo($"Notice: {notice.Text}");
+        _notice = notice;
+        _noticeShownUntil = DateTime.UtcNow.AddSeconds(seconds);
+
+        if (_noticeTimer is null)
+        {
+            _noticeTimer = new System.Windows.Threading.DispatcherTimer();
+            _noticeTimer.Tick += (_, _) =>
+            {
+                _noticeTimer.Stop();
+                if (_vm.State != NotchState.Open) UpdateContent();
+                // The pointer rested on a clickable notice: open as usual now.
+                if (_isHovering && _vm.State != NotchState.Open) _hoverTimer.Start();
+            };
+        }
+        _noticeTimer.Stop();
+        _noticeTimer.Interval = TimeSpan.FromSeconds(seconds);
+        _noticeTimer.Start();
+
+        if (_vm.State != NotchState.Open) UpdateContent();
+    }
+
+    private void AttachNoticeSources()
+    {
+        DownloadWatcher.Shared.Completed += OnDownloadCompleted;
+        AttachBuddy();
+        DownloadWatcher.Shared.Progress += OnDownloadProgress;
+        NetworkMonitor.Shared.Changed += OnNetworkChanged;
+        FocusMonitor.Shared.Changed += OnFocusChanged;
+    }
+
+    private void DetachNoticeSources()
+    {
+        DownloadWatcher.Shared.Completed -= OnDownloadCompleted;
+        DetachBuddy();
+        DownloadWatcher.Shared.Progress -= OnDownloadProgress;
+        NetworkMonitor.Shared.Changed -= OnNetworkChanged;
+        FocusMonitor.Shared.Changed -= OnFocusChanged;
+    }
+
+    private void OnDownloadCompleted(string path) =>
+        Dispatcher.BeginInvoke(() =>
+        {
+            QueueBuddy(BuddyReaction.Happy);
+            if (!_shell.GetSetting("showDownloadNotices", true)) return;
+            ShowNotice(new Notice(ClosedNoticeActivity.DownloadGlyph, NoticeGreen, Path.GetFileName(path), Path: path), 5);
+        });
+
+    private void OnDownloadProgress(long? bytes) =>
+        Dispatcher.BeginInvoke(() =>
+        {
+            _downloadBytes = bytes;
+            RefreshLiveText(ClosedPillActivity.Downloading, DownloadingNotice.Text);
+        });
+
+    private void OnNetworkChanged(NetworkSnapshot old, NetworkSnapshot now) =>
+        Dispatcher.BeginInvoke(() =>
+        {
+            _netOnline = now.Online;
+            if (!_shell.GetSetting("showNetworkNotices", true)) return;
+            if (old.Online && !now.Online)
+                ShowNotice(new Notice(ClosedNoticeActivity.WifiOffGlyph, NoticeRed, "Offline"));
+            else if (now.Online && (!old.Online || old.Name != now.Name))
+                ShowNotice(new Notice(now.Wlan ? ClosedNoticeActivity.WifiGlyph : ClosedNoticeActivity.EthernetGlyph,
+                    NoticeBlue, now.Name ?? "Online"));
+            else if (old.Vpn != now.Vpn)
+                ShowNotice(new Notice(ClosedNoticeActivity.LockGlyph, now.Vpn ? NoticeGreen : NoticeGrey,
+                    now.Vpn ? "VPN on" : "VPN off"));
+        });
+
+    private void OnFocusChanged(bool on) =>
+        Dispatcher.BeginInvoke(() =>
+        {
+            _dndOn = on;
+            if (!_shell.GetSetting("showFocusNotices", true)) return;
+            ShowNotice(new Notice(ClosedNoticeActivity.MoonGlyph, on ? NoticeIndigo : NoticeGrey,
+                on ? "Do not disturb" : "Notifications on"));
+        });
+
+    private void OnColorPicked(string hex)
+    {
+        try { System.Windows.Clipboard.SetText(hex); } catch { /* clipboard busy */ }
+        var c = (Color)ColorConverter.ConvertFromString(hex);
+        ShowNotice(new Notice(null, c, hex + " copied", c));
+    }
+}

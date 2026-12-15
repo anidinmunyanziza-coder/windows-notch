@@ -96,6 +96,7 @@ public sealed class WindowService : IWindowService
             case "enableNotes":
             case "enableLLMUsageFeature":
             case "showNotHumanFace":
+            case "buddyLook":
                 ForEachWindow(w => w.RefreshContent());
                 break;
 

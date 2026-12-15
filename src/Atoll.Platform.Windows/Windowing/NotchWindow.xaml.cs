@@ -56,7 +56,7 @@ public partial class NotchWindow : Window
     /// it out while the next tab slides in.</summary>
     private UIElement? _currentContent;
 
-    private enum ClosedPillActivity { None, Media, Timer, Charging, Hud, CapsLock, Privacy, Face }
+    private enum ClosedPillActivity { None, Media, Timer, Charging, Hud, Notice, CapsLock, Downloading, Privacy, Awake, Face }
 
     /// <summary>What the closed pill is currently showing.</summary>
     private ClosedPillActivity _closedActivity = ClosedPillActivity.None;
@@ -134,6 +134,7 @@ public partial class NotchWindow : Window
             // the original suppresses the volume HUD for 1.5 s around that.
             if (DateTime.UtcNow < _suppressVolumeHudUntil) return;
             ShowHud(SneakContentType.Volume, level, muted);
+            BuddyOnVolume(level, muted);
         });
 
     private void OnBluetoothConnecting() =>
@@ -199,13 +200,19 @@ public partial class NotchWindow : Window
         // inline HUD (sneak peek) → caps lock → music → timer → … → privacy.
         if (DateTime.UtcNow < _chargingShownUntil) return ClosedPillActivity.Charging;
         if (DateTime.UtcNow < _hudShownUntil) return ClosedPillActivity.Hud;
+        if (NoticeActive) return ClosedPillActivity.Notice;
         if (_shell is null) return ClosedPillActivity.None;
         if (_capsLockOn && _shell.GetSetting("enableCapsLockIndicator", true)) return ClosedPillActivity.CapsLock;
+        if (_downloadBytes is not null && _shell.GetSetting("showDownloadNotices", true)) return ClosedPillActivity.Downloading;
         if (!string.IsNullOrEmpty(_shell.MediaState?.Title)) return ClosedPillActivity.Media;
         if (_shell.TimerState?.IsActive == true) return ClosedPillActivity.Timer;
-        if (ShowCameraIndicator || ShowMicIndicator) return ClosedPillActivity.Privacy;
+        // With the face on, a mic in use shows as the buddy on a call (its
+        // headset mic glows orange) instead of the privacy pill.
+        var faceOn = _shell.GetSetting("showNotHumanFace", true);
+        if (ShowCameraIndicator || (ShowMicIndicator && !faceOn)) return ClosedPillActivity.Privacy;
+        if (KeepAwake.IsOn) return ClosedPillActivity.Awake;
         // Nothing else to show: the idle face (Defaults[.showNotHumanFace]).
-        if (_shell.GetSetting("showNotHumanFace", true)) return ClosedPillActivity.Face;
+        if (faceOn) return ClosedPillActivity.Face;
         return ClosedPillActivity.None;
     }
 
@@ -220,6 +227,7 @@ public partial class NotchWindow : Window
         if (onAc && !_wasOnAcPower && (s.BatteryFlag & 128) == 0)
         {
             // Just plugged in on a battery-powered machine.
+            QueueBuddy(BuddyReaction.Charge);
             _chargingShownUntil = DateTime.UtcNow.AddSeconds(4);
             if (_vm.State != NotchState.Open) UpdateContent();
 
@@ -298,7 +306,8 @@ public partial class NotchWindow : Window
         _hoverTimer.Tick += (_, _) =>
         {
             _hoverTimer.Stop();
-            if (_isHovering && !_dragArmed && !_dragging && _shell.GetSetting("openNotchOnHover", true))
+            if (_isHovering && HoldHoverForBuddy) { _hoverTimer.Start(); return; } // being petted
+            if (_isHovering && !_dragArmed && !_dragging && !HoldHoverForNotice && _shell.GetSetting("openNotchOnHover", true))
                 OpenNotch();
         };
 
@@ -372,6 +381,7 @@ public partial class NotchWindow : Window
             _micInUse = PrivacyMonitor.Shared.MicrophoneInUse;
             CapsLockMonitor.Shared.Changed += OnCapsLockChanged;
             _capsLockOn = CapsLockMonitor.Shared.IsOn;
+            AttachNoticeSources();
 
             // Gestures (two-finger vertical swipe over the notch) and the
             // fullscreen auto-hide check.
@@ -388,6 +398,7 @@ public partial class NotchWindow : Window
         Closed += (_, _) =>
         {
             CapsLockMonitor.Shared.Changed -= OnCapsLockChanged;
+            DetachNoticeSources();
             _fullscreenTimer?.Stop();
             StopSatelliteRendering();
             BluetoothAudioMonitor.Shared.Connecting -= OnBluetoothConnecting;
@@ -445,6 +456,7 @@ public partial class NotchWindow : Window
             var e = new System.ComponentModel.PropertyChangedEventArgs(propertyName);
             if (propertyName is nameof(ShellViewModel.MediaState) or nameof(ShellViewModel.Lyrics))
                 PokeLyricsCapsule();
+            if (propertyName == nameof(ShellViewModel.TimerState)) BuddyOnTimer(_shell.TimerState);
             if (e.PropertyName == nameof(ShellViewModel.CurrentView))
             {
                 UpdateContent();
@@ -537,6 +549,9 @@ public partial class NotchWindow : Window
         ClosedPillActivity.Timer => 250.0,
         ClosedPillActivity.Charging => 230.0,
         ClosedPillActivity.Hud => ClosedHudActivity.PillWidth(_hudType, _hudValue, CurrentHudOptions, _vm.ClosedWidth),
+        ClosedPillActivity.Notice => ClosedNoticeActivity.PillWidth(_notice!, _vm.ClosedWidth),
+        ClosedPillActivity.Downloading => ClosedNoticeActivity.PillWidth(DownloadingNotice, _vm.ClosedWidth),
+        ClosedPillActivity.Awake => ClosedFaceActivity.PillWidth(_vm.ClosedWidth, AwakeLeft()),
         ClosedPillActivity.CapsLock => ClosedHudActivity.PillWidth(SneakContentType.CapsLock, 1, CurrentHudOptions, _vm.ClosedWidth),
         ClosedPillActivity.Privacy => ClosedPrivacyActivity.PillWidth(ShowCameraIndicator, ShowMicIndicator, _vm.ClosedWidth),
         ClosedPillActivity.Face => ClosedFaceActivity.PillWidth(_vm.ClosedWidth),
@@ -574,9 +589,12 @@ public partial class NotchWindow : Window
             ContentHost.Child = _closedActivity switch
             {
                 ClosedPillActivity.Hud => new ClosedHudActivity(_hudType, _hudValue, _hudMuted, CurrentHudOptions),
+                ClosedPillActivity.Notice => new ClosedNoticeActivity(_notice!),
+                ClosedPillActivity.Downloading => new ClosedNoticeActivity(DownloadingNotice),
+                ClosedPillActivity.Awake => CreateFace(AwakeLeft()),
                 ClosedPillActivity.CapsLock => new ClosedHudActivity(SneakContentType.CapsLock, 1, false, CurrentHudOptions),
                 ClosedPillActivity.Privacy => new ClosedPrivacyActivity(ShowCameraIndicator, ShowMicIndicator),
-                ClosedPillActivity.Face => new ClosedFaceActivity(),
+                ClosedPillActivity.Face => CreateFace(),
                 ClosedPillActivity.Media => new ClosedMediaActivity { DataContext = _shell },
                 ClosedPillActivity.Timer => new ClosedTimerActivity { DataContext = _shell },
                 ClosedPillActivity.Charging => new ClosedChargingActivity(_lastBatteryPct),
@@ -591,8 +609,10 @@ public partial class NotchWindow : Window
             var privacyChanged = prevChild is ClosedPrivacyActivity oldP
                 && ContentHost.Child is ClosedPrivacyActivity newP
                 && (oldP.Camera != newP.Camera || oldP.Microphone != newP.Microphone);
+            var noticeChanged = prevChild is ClosedNoticeActivity oldN
+                && ContentHost.Child is ClosedNoticeActivity newN && oldN.Text != newN.Text;
             if (ContentHost.Child is UIElement activity
-                && (arrivingFromOpen || prev != _closedActivity || hudKindChanged || privacyChanged))
+                && (arrivingFromOpen || prev != _closedActivity || hudKindChanged || privacyChanged || noticeChanged))
                 FadeBlurIn(activity, TimeSpan.FromMilliseconds(260));
 
             // Expand the resting pill for a live activity, contract when it ends;
@@ -703,11 +723,7 @@ public partial class NotchWindow : Window
     private void PickScreenColor()
     {
         var overlay = new ColorPickOverlay();
-        overlay.Picked += hex =>
-        {
-            try { System.Windows.Clipboard.SetText(hex); } catch { /* clipboard busy */ }
-            _logger?.LogInfo($"Picked colour {hex} (copied to clipboard)");
-        };
+        overlay.Picked += OnColorPicked;
         overlay.Show();
     }
 
@@ -895,12 +911,14 @@ public partial class NotchWindow : Window
     private void OnFullscreenTick()
     {
         var hide = false;
+        var fullscreen = _hwnd != IntPtr.Zero ? FullscreenDetector.FullscreenProcessOnMonitorOf(_hwnd) : null;
+        _fullscreenSeen = fullscreen is not null;
         if (_vm.State != NotchState.Open && _hwnd != IntPtr.Zero
             && _shell.GetSetting("enableFullscreenMediaDetection", true))
         {
             var option = _shell.GetSetting("hideNotchOption", "nowPlayingOnly").TrimStart('.');
             if (_shell.GetSetting("alwaysHideInFullscreen", false)) option = "always";
-            if (option != "never" && FullscreenDetector.FullscreenProcessOnMonitorOf(_hwnd) is { } process)
+            if (option != "never" && fullscreen is { } process)
                 hide = option == "always"
                     || FullscreenDetector.MatchesMediaApp(process, _shell.MediaState?.PlayerAppUserModelId);
         }

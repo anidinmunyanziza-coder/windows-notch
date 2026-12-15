@@ -23,6 +23,12 @@ public sealed class CapsLockMonitor : IDisposable
     /// <summary>The shared monitor; first access must be on the UI thread.</summary>
     public static CapsLockMonitor Shared => _shared ??= new CapsLockMonitor();
 
+    /// <summary>Any key going down (auto-repeat excluded), on the UI thread.
+    /// The only keyboard raw-input sink in the process, so other features
+    /// listen here instead of registering their own.</summary>
+    public static event Action<ushort>? KeyPressed;
+    private readonly System.Collections.Generic.HashSet<ushort> _held = new();
+
     /// <summary>Raised on the UI thread when Caps Lock turns on or off.</summary>
     public event Action<bool>? Changed;
 
@@ -100,6 +106,8 @@ public sealed class CapsLockMonitor : IDisposable
             // RAWKEYBOARD: MakeCode(2) Flags(2) Reserved(2) VKey(2) Message(4) Extra(4)
             var flags = (ushort)Marshal.ReadInt16(buffer, (int)headerSize + 2);
             var vkey = (ushort)Marshal.ReadInt16(buffer, (int)headerSize + 6);
+            if ((flags & RI_KEY_BREAK) != 0) _held.Remove(vkey);
+            else if (_held.Add(vkey)) KeyPressed?.Invoke(vkey); // not auto-repeat
             if (vkey != VK_CAPITAL) return IntPtr.Zero;
 
             var isBreak = (flags & RI_KEY_BREAK) != 0;
