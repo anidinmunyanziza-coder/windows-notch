@@ -30,9 +30,10 @@ public partial class NotchWindow
 
     private Notice DownloadingNotice => new(ClosedNoticeActivity.DownloadGlyph, NoticeBlue, FormatBytes(_downloadBytes ?? 0));
 
-    /// <summary>A notice with a file holds the hover-open so it can be clicked.</summary>
+    /// <summary>A notice with a file or a click action holds the hover-open so it can be clicked.</summary>
     private bool HoldHoverForNotice =>
-        _vm.State != NotchState.Open && _closedActivity == ClosedPillActivity.Notice && NoticeActive && _notice!.Path is not null;
+        _vm.State != NotchState.Open && _closedActivity == ClosedPillActivity.Notice && NoticeActive
+        && (_notice!.Path is not null || _notice.Click is not null);
 
     private static string FormatBytes(long b) =>
         b >= 1L << 30 ? $"{b / (double)(1L << 30):0.00} GB"
@@ -42,7 +43,15 @@ public partial class NotchWindow
     /// <summary>Click on a download notice: show the file in Explorer.</summary>
     private bool TryRevealNoticeFile()
     {
-        if (!HoldHoverForNotice || _notice!.Path is not { } path) return false;
+        if (!HoldHoverForNotice) return false;
+        if (_notice!.Click is { } click)
+        {
+            _noticeShownUntil = DateTime.MinValue;
+            UpdateContent();
+            click();
+            return true;
+        }
+        if (_notice.Path is not { } path) return false;
         _noticeShownUntil = DateTime.MinValue;
         UpdateContent();
         try
@@ -81,6 +90,8 @@ public partial class NotchWindow
     {
         DownloadWatcher.Shared.Completed += OnDownloadCompleted;
         AttachBuddy();
+        AppUpdater.Shared.Available += OnUpdateAvailable;
+        AppUpdater.Shared.Status += OnUpdateStatus;
         DownloadWatcher.Shared.Progress += OnDownloadProgress;
         NetworkMonitor.Shared.Changed += OnNetworkChanged;
         FocusMonitor.Shared.Changed += OnFocusChanged;
@@ -90,10 +101,21 @@ public partial class NotchWindow
     {
         DownloadWatcher.Shared.Completed -= OnDownloadCompleted;
         DetachBuddy();
+        AppUpdater.Shared.Available -= OnUpdateAvailable;
+        AppUpdater.Shared.Status -= OnUpdateStatus;
         DownloadWatcher.Shared.Progress -= OnDownloadProgress;
         NetworkMonitor.Shared.Changed -= OnNetworkChanged;
         FocusMonitor.Shared.Changed -= OnFocusChanged;
     }
+
+    /// <summary>A new release: click the notice to install it.</summary>
+    private void OnUpdateAvailable(UpdateInfo info) =>
+        ShowNotice(new Notice(ClosedNoticeActivity.DownloadGlyph, NoticeBlue,
+            $"Update {info.Version.ToString(3)} · click to install",
+            Click: () => _ = AppUpdater.Shared.InstallAsync()), 15);
+
+    private void OnUpdateStatus(string text) =>
+        ShowNotice(new Notice(ClosedNoticeActivity.DownloadGlyph, NoticeBlue, text), 6);
 
     private void OnDownloadCompleted(string path) =>
         Dispatcher.BeginInvoke(() =>

@@ -10,7 +10,8 @@ namespace Atoll.Platform.Windows.Windowing;
 /// <summary>A short-lived closed-notch message: an icon (or colour swatch) on
 /// the left wing, one line of text on the right wing.
 /// <paramref name="Path"/>: a file a click on the pill reveals in Explorer.</summary>
-public sealed record Notice(Geometry? Glyph, Color Tint, string Text, Color? Swatch = null, string? Path = null);
+public sealed record Notice(Geometry? Glyph, Color Tint, string Text, Color? Swatch = null, string? Path = null,
+    Action? Click = null);
 
 /// <summary>
 /// Closed-notch notice pill, laid out like the inline HUD:

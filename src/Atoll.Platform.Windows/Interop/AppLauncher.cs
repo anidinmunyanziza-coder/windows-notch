@@ -191,6 +191,39 @@ public static class AppLauncher
     }
 
     /// <summary>Installed apps, cached for a minute.</summary>
+    /// <summary>The exe a desktop app's Start-menu entry points at, when it
+    /// has one (its icon is better than the entry's for some apps).</summary>
+    public static string? AppTarget(string appId)
+    {
+        // One scan of the Start menu, then lookups (the sheet asks per row).
+        if (_targets is null || DateTime.UtcNow - _targetsAt > TimeSpan.FromMinutes(2))
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!;
+                foreach (var item in shell.NameSpace("shell:AppsFolder").Items())
+                {
+                    string? target = item.ExtendedProperty("System.Link.TargetParsingPath") as string;
+                    if (!string.IsNullOrEmpty(target)) map[(string)item.Path] = target;
+                }
+            }
+            catch { /* shell unavailable */ }
+            _targets = map;
+            _targetsAt = DateTime.UtcNow;
+        }
+        return _targets.TryGetValue(appId, out var t) && System.IO.File.Exists(t) ? t : null;
+    }
+
+    private static Dictionary<string, string>? _targets;
+    private static DateTime _targetsAt;
+
+    /// <summary>Start-menu apps by name (helpers like "Uninstall X" left out).</summary>
+    public static List<(string Name, string Id)> InstalledApps() =>
+        Apps().Where(a => !Noise.Any(n => a.Name.Contains(n, StringComparison.OrdinalIgnoreCase)))
+            .GroupBy(a => a.Id).Select(g => g.First())
+            .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+
     private static List<(string Name, string Id)> Apps()
     {
         if (_apps is not null && DateTime.UtcNow - _appsAt < TimeSpan.FromMinutes(1)) return _apps;

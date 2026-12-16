@@ -42,6 +42,9 @@ public partial class App : Application
         // Tray/notch app: closing a window must not terminate the process.
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
+        // After a self-update the new exe waits for the old one to quit.
+        AppUpdater.WaitForPreviousInstance(e.Args);
+
         bool createdNew;
         try
         {
@@ -146,6 +149,65 @@ public partial class App : Application
         WireShortcuts(_host.Services, shell);
         WireClaps(settingsService, _host.Services.GetRequiredService<ILogger>());
         WireTray(_host.Services, shell);
+        WireUpdates(settingsService);
+        WireDock(settingsService, _host.Services.GetRequiredService<ILogger>());
+    }
+
+    // ------------------------------------------------------------------
+    // Side shortcut dock
+    // ------------------------------------------------------------------
+
+    private static ShortcutDockWindow? _dock;
+    private static ShortcutStore? _shortcuts;
+
+    private static void WireDock(ISettingsService settings, ILogger logger)
+    {
+        void Apply()
+        {
+            _dock?.Close();
+            _dock = null;
+            if (!settings.Get("enableShortcutDock", true)) return;
+            if (_shortcuts is null)
+            {
+                _shortcuts = new ShortcutStore();
+                _shortcuts.Load();
+            }
+            _dock = new ShortcutDockWindow(_shortcuts,
+                right: settings.Get("dockSide", "right") != "left",
+                glass: settings.Get("dockLook", "glass") != "black",
+                logger);
+            _dock.Show();
+        }
+
+        Apply();
+        settings.SettingChanged += (_, e) =>
+        {
+            if (e.Key is "enableShortcutDock" or "dockSide" or "dockLook")
+                Current.Dispatcher.BeginInvoke(Apply);
+        };
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Current.Dispatcher.BeginInvoke(Apply);
+        Current.Exit += (_, _) => _dock?.Close();
+    }
+
+    // ------------------------------------------------------------------
+    // Updates: GitHub Releases, checked at startup and every 6 hours
+    // ------------------------------------------------------------------
+
+    private static System.Windows.Threading.DispatcherTimer? _updateTimer;
+
+    private static void WireUpdates(ISettingsService settings)
+    {
+        AppUpdater.CleanupOld();
+        if (!AppUpdater.CanSelfUpdate) return; // dev builds don't update themselves
+
+        _updateTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        _updateTimer.Tick += async (_, _) =>
+        {
+            _updateTimer.Interval = TimeSpan.FromHours(6);
+            if (settings.Get("autoCheckUpdates", true) && AppUpdater.Shared.Pending is null)
+                await AppUpdater.Shared.CheckAsync(manual: false);
+        };
+        _updateTimer.Start();
     }
 
     // ------------------------------------------------------------------
@@ -218,8 +280,17 @@ public partial class App : Application
         settings.Click += (_, _) => ShowSettingsWindow(services);
         menu.Items.Add(settings);
 
-        var updates = new MenuItem { Header = "Check for Updates" };
-        updates.Click += (_, _) => OpenUrl("https://github.com/Ebullioscopic/Atoll/releases");
+        var pending = AppUpdater.Shared.Pending;
+        var updates = new MenuItem
+        {
+            Header = pending is not null ? $"Install Update {pending.Version.ToString(3)}" : "Check for Updates",
+        };
+        updates.Click += async (_, _) =>
+        {
+            if (!AppUpdater.CanSelfUpdate) { AppUpdater.OpenReleasesPage(); return; }
+            if (AppUpdater.Shared.Pending is not null || await AppUpdater.Shared.CheckAsync(manual: true) is not null)
+                await AppUpdater.Shared.InstallAsync();
+        };
         menu.Items.Add(updates);
 
         menu.Items.Add(new Separator());

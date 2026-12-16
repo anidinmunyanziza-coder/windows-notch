@@ -53,7 +53,9 @@ public static class SettingsCatalog
                 Toggle("menubarIcon", "Show tray icon", true, "Atoll's icon in the taskbar's notification area."),
                 Toggle("enableShortcuts", "Keyboard shortcuts", true,
                     "Ctrl+Shift+I opens the notch, Ctrl+Shift+V clipboard, Ctrl+Shift+Space assistant, Ctrl+Shift+T timer."),
-                Toggle("enableShadow", "Notch shadow", true, "Soft shadow under the open notch.")),
+                Toggle("enableShadow", "Notch shadow", true, "Soft shadow under the open notch."),
+                Toggle("autoCheckUpdates", "Check for updates", true,
+                    "Looks for a new version on GitHub at startup and every 6 hours. It installs only when you click the notice.")),
         }),
 
         new SettingsPage("Notch", "", C(0x0A84FF), "How the notch opens and how big it is. Drag the notch to move it to another screen edge.", new[]
@@ -97,6 +99,22 @@ public static class SettingsCatalog
                 Toggle("showDownloadNotices", "Finished downloads", true, "Shows the file name when a download in your Downloads folder finishes."),
                 Toggle("showNetworkNotices", "Network changes", true, "Wi-Fi or Ethernet connected, offline, and VPN on or off."),
                 Toggle("showFocusNotices", "Do not disturb", true, "Shows when Do not disturb or Focus turns on or off.")),
+        }),
+
+        new SettingsPage("Dock", "\uE71D", C(0x64D2FF), "Shortcuts on the side of the screen. Hover the thin tab on the edge to open it.", new[]
+        {
+            Group(null,
+                Toggle("enableShortcutDock", "Shortcut dock", true, "Apps, websites, files and system tools one click away. Drop files or links on it to add them."),
+                Choice("dockSide", "Side", "right", new[]
+                {
+                    new SettingOption("right", "Right"),
+                    new SettingOption("left", "Left"),
+                }, dependsOn: "enableShortcutDock"),
+                Choice("dockLook", "Look", "glass", new[]
+                {
+                    new SettingOption("glass", "Liquid glass"),
+                    new SettingOption("black", "Black"),
+                }, "Liquid glass blurs what's behind it. It doesn't show in screenshots or screen shares.", dependsOn: "enableShortcutDock")),
         }),
 
         new SettingsPage("Tabs", "", C(0xBF5AF2), "Tabs in the open notch, and their options.", new[]
