@@ -13,7 +13,7 @@ public enum NotchDock { Top, Left, Right }
 
 /// <summary>The notch's on-screen rectangle and work area (device pixels), its
 /// edge, and the display's DIP scale — where the assistant's droplet buds from.</summary>
-public sealed record NotchAnchor(Rect Notch, Rect WorkArea, NotchDock Dock, double ScaleX, double ScaleY);
+public sealed record NotchAnchor(Rect Notch, Rect WorkArea, NotchDock Dock, double ScaleX, double ScaleY, IntPtr Window = default);
 
 /// <summary>
 /// Drag-to-dock. Press and drag the closed pill: it lets go of its edge (the
@@ -47,7 +47,7 @@ public partial class NotchWindow
         var tl = Surface.PointToScreen(new Point(0, 0));
         var notch = new Rect(tl.X, tl.Y, Surface.ActualWidth * DipScaleX, Surface.ActualHeight * DipScaleY);
         var wa = _display.WorkArea;
-        return new NotchAnchor(notch, new Rect(wa.Left, wa.Top, wa.Width, wa.Height), _dock, DipScaleX, DipScaleY);
+        return new NotchAnchor(notch, new Rect(wa.Left, wa.Top, wa.Width, wa.Height), _dock, DipScaleX, DipScaleY, _hwnd);
     }
 
     private void ReadDockSettings()
@@ -232,6 +232,7 @@ public partial class NotchWindow
     private void BeginDrag()
     {
         _dragging = true;
+        _compact = false; // the drag sizes the window itself
         _landing = false;
         SetHoverNudge(false);
         _hoverTimer.Stop();

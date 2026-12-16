@@ -56,7 +56,7 @@ public partial class NotchWindow : Window
     /// it out while the next tab slides in.</summary>
     private UIElement? _currentContent;
 
-    private enum ClosedPillActivity { None, Media, Timer, Charging, Hud, Notice, CapsLock, Downloading, Privacy, Awake, Face }
+    private enum ClosedPillActivity { None, Media, Timer, Charging, Hud, Notice, CapsLock, Downloading, Privacy, Awake, Face, Recording }
 
     /// <summary>What the closed pill is currently showing.</summary>
     private ClosedPillActivity _closedActivity = ClosedPillActivity.None;
@@ -146,7 +146,12 @@ public partial class NotchWindow : Window
             _logger?.LogInfo($"Bluetooth audio connected: {name}{(battery is { } b ? $" ({b}%)" : "")}");
             if (!_shell.GetSetting("showBluetoothDeviceConnections", true)) return;
             _suppressVolumeHudUntil = DateTime.UtcNow.AddSeconds(1.5);
-            ShowHud(SneakContentType.BluetoothAudio, (battery ?? 0) / 100.0, false, seconds: 2.5);
+            // AirPods-style card out of the notch; the small pill if there's no anchor.
+            if (GetAnchor() is { } anchor)
+                NotchDropWindow.Shared.Present(anchor, "headphones", DropCards.Headphones(name, battery),
+                    width: 320, autoClose: TimeSpan.FromSeconds(4), track: GetAnchor);
+            else
+                ShowHud(SneakContentType.BluetoothAudio, (battery ?? 0) / 100.0, false, seconds: 2.5);
         });
 
     private void OnPrivacyChanged(bool camera, bool mic) =>
@@ -201,6 +206,7 @@ public partial class NotchWindow : Window
         if (DateTime.UtcNow < _chargingShownUntil) return ClosedPillActivity.Charging;
         if (DateTime.UtcNow < _hudShownUntil) return ClosedPillActivity.Hud;
         if (NoticeActive) return ClosedPillActivity.Notice;
+        if (ScreenRecorder.Shared.IsRecording) return ClosedPillActivity.Recording;
         if (_shell is null) return ClosedPillActivity.None;
         if (_capsLockOn && _shell.GetSetting("enableCapsLockIndicator", true)) return ClosedPillActivity.CapsLock;
         if (_downloadBytes is not null && _shell.GetSetting("showDownloadNotices", true)) return ClosedPillActivity.Downloading;
@@ -551,6 +557,7 @@ public partial class NotchWindow : Window
         ClosedPillActivity.Hud => ClosedHudActivity.PillWidth(_hudType, _hudValue, CurrentHudOptions, _vm.ClosedWidth),
         ClosedPillActivity.Notice => ClosedNoticeActivity.PillWidth(_notice!, _vm.ClosedWidth),
         ClosedPillActivity.Downloading => ClosedNoticeActivity.PillWidth(DownloadingNotice, _vm.ClosedWidth),
+        ClosedPillActivity.Recording => ClosedNoticeActivity.PillWidth(RecordingNotice, _vm.ClosedWidth),
         ClosedPillActivity.Awake => ClosedFaceActivity.PillWidth(_vm.ClosedWidth, AwakeLeft()),
         ClosedPillActivity.CapsLock => ClosedHudActivity.PillWidth(SneakContentType.CapsLock, 1, CurrentHudOptions, _vm.ClosedWidth),
         ClosedPillActivity.Privacy => ClosedPrivacyActivity.PillWidth(ShowCameraIndicator, ShowMicIndicator, _vm.ClosedWidth),
@@ -594,6 +601,7 @@ public partial class NotchWindow : Window
                 ClosedPillActivity.Awake => CreateFace(AwakeLeft()),
                 ClosedPillActivity.CapsLock => new ClosedHudActivity(SneakContentType.CapsLock, 1, false, CurrentHudOptions),
                 ClosedPillActivity.Privacy => new ClosedPrivacyActivity(ShowCameraIndicator, ShowMicIndicator),
+                ClosedPillActivity.Recording => new ClosedNoticeActivity(RecordingNotice),
                 ClosedPillActivity.Face => CreateFace(),
                 ClosedPillActivity.Media => new ClosedMediaActivity { DataContext = _shell },
                 ClosedPillActivity.Timer => new ClosedTimerActivity { DataContext = _shell },
@@ -1344,6 +1352,7 @@ public partial class NotchWindow : Window
         // the outgoing view *before* the swap, then fly them into the new view.
         var morph = PrepareMorph(open);
 
+        if (open) SetCompact(false); // room for the open notch before it grows
         RunSpringAnimation(targetW, targetH, open ? OpenRadii : ClosedRadii, response, damping);
 
         UpdateContent();
@@ -1411,6 +1420,7 @@ public partial class NotchWindow : Window
                 Surface.Width = toW;
                 Surface.Height = toH;
                 ApplyNotchGeometry(toW, toH, toRadii.Top, toRadii.Bottom);
+                UpdateCompact();
             }
         };
 
@@ -1474,6 +1484,39 @@ public partial class NotchWindow : Window
         ApplyNotchGeometry(sw, sh, radii.Top, radii.Bottom);
 
         ApplyWindowRect(left, top, winW, winH);
+        _compact = false;
+        UpdateCompact();
+    }
+
+    // ------------------------------------------------------------------
+    // Compact window while closed
+    // ------------------------------------------------------------------
+
+    /// <summary>Room under the closed pill: its shadow, the hover nudge and the
+    /// buddy's particles (tears, sweat).</summary>
+    private const double CompactPad = 56;
+    private bool _compact;
+
+    /// <summary>
+    /// The window is a see-through (layered) window, which Windows copies back
+    /// from the GPU in full on every redraw. Sized for the open notch it's
+    /// ~1074×344, so the buddy's idle motion alone cost ~30% of a CPU core.
+    /// While the notch rests closed on the top edge, the window is cut to the
+    /// pill's strip (same width and position, so nothing moves) and grows back
+    /// the moment the notch starts opening.
+    /// </summary>
+    private void UpdateCompact() =>
+        SetCompact(_vm.State != NotchState.Open && !_dragging && !IsSideDock && _cornerRenderingHandler is null);
+
+    private void SetCompact(bool on)
+    {
+        if (_hwnd == IntPtr.Zero || _isClosing || on == _compact) return;
+        if (!on && _dragging) { _compact = false; return; }
+        _compact = on;
+        var (left, top, w, h) = DockedWindowRect();
+        if (on) h = _vm.ClosedHeight + CompactPad;
+        Height = h;
+        ApplyWindowRect(left, top, w, h);
     }
 
     private void ApplyWindowRect(double left, double top, double width, double height)

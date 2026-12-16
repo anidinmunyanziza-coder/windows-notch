@@ -429,10 +429,10 @@ public sealed class ClosedFaceActivity : UserControl
                 for (var i = 0; i < 3; i++)
                 {
                     var dot = Shape(new EllipseGeometry(new Point(12 + i * 9.5, 11.5), 2.6, 2.6), White);
-                    dot.BeginAnimation(OpacityProperty, new DoubleAnimation(0.25, 1, Ms(525))
+                    dot.BeginAnimation(OpacityProperty, Slow(new DoubleAnimation(0.25, 1, Ms(525))
                     {
                         AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, BeginTime = Ms(i * 175),
-                    });
+                    }));
                     bubble.Children.Add(dot);
                 }
                 AddAcc(bubble, -40, -9);
@@ -471,7 +471,7 @@ public sealed class ClosedFaceActivity : UserControl
                 bat.Children.Add(Shape(new RectangleGeometry(new Rect(1, 1, 19, 10), 2.5, 2.5), null, Frozen(0xFF, 0xFF, 0xFF, 0x99), 1.4));
                 bat.Children.Add(Shape(new RectangleGeometry(new Rect(21, 4, 2, 4), 1, 1), Frozen(0xFF, 0xFF, 0xFF, 0x99)));
                 var cell = Shape(new RectangleGeometry(new Rect(3, 3, 3.5, 6), 1, 1), Red);
-                cell.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.2, Ms(550)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
+                cell.BeginAnimation(OpacityProperty, Slow(new DoubleAnimation(1, 0.2, Ms(550)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever }));
                 bat.Children.Add(cell);
                 AddAcc(bat, -36, 18);
                 Animate(_headMove, TranslateTransform.YProperty, 0, 4, 2500, hold: true);
@@ -487,7 +487,7 @@ public sealed class ClosedFaceActivity : UserControl
                 set.Children.Add(Shape(G("M 55,32 C 55,40 48,42 40,41"), null, Grey, 2));
                 // The mic tip glows orange — the microphone-in-use indicator.
                 var tip = Shape(new EllipseGeometry(new Point(39, 41), 3, 3), Orange);
-                tip.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.45, Ms(800)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
+                tip.BeginAnimation(OpacityProperty, Slow(new DoubleAnimation(1, 0.45, Ms(800)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever }));
                 set.Children.Add(tip);
                 AddAcc(set, -7, -6);
                 MoodEvery(260, () =>
@@ -575,8 +575,17 @@ public sealed class ClosedFaceActivity : UserControl
                 _lookTarget = new Vector(new[] { -3, 0, 3, 0 }[Rng.Next(4)], 0);
             }
         }
-        _look.X += (_lookTarget.X - _look.X) * 0.35;
-        _look.Y += (_lookTarget.Y - _look.Y) * 0.35;
+        // Ease toward the target, then stop touching it: every change redraws the notch.
+        var dx = _lookTarget.X - _look.X;
+        var dy = _lookTarget.Y - _look.Y;
+        if (Math.Abs(dx) < 0.05 && Math.Abs(dy) < 0.05)
+        {
+            if (dx != 0) _look.X = _lookTarget.X;
+            if (dy != 0) _look.Y = _lookTarget.Y;
+            return;
+        }
+        _look.X += dx * 0.35;
+        _look.Y += dy * 0.35;
     }
 
     private void ScheduleQuirk()
@@ -705,7 +714,7 @@ public sealed class ClosedFaceActivity : UserControl
             case BuddySkin.Robot:
                 c.Children.Add(Shape(G("M 25,8 V -2"), null, White, 2));
                 var tip = Shape(new EllipseGeometry(new Point(25, -4), 3, 3), Red);
-                tip.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.2, TimeSpan.FromMilliseconds(600)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
+                tip.BeginAnimation(OpacityProperty, Slow(new DoubleAnimation(1, 0.2, TimeSpan.FromMilliseconds(600)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever }));
                 c.Children.Add(tip);
                 c.Children.Add(Shape(new RectangleGeometry(new Rect(-3, 16, 5, 10), 1.5, 1.5), Grey));
                 c.Children.Add(Shape(new RectangleGeometry(new Rect(48, 16, 5, 10), 1.5, 1.5), Grey));
@@ -778,16 +787,17 @@ public sealed class ClosedFaceActivity : UserControl
 
         var d = Ms(ms);
         var ease = new QuadraticEase { EasingMode = EasingMode.EaseOut };
-        if (dx != 0) move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, dx, d) { EasingFunction = ease });
-        if (dy != 0) move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, dy, d) { EasingFunction = ease });
+        if (dx != 0) move.BeginAnimation(TranslateTransform.XProperty, Slow(new DoubleAnimation(0, dx, d) { EasingFunction = ease }));
+        if (dy != 0) move.BeginAnimation(TranslateTransform.YProperty, Slow(new DoubleAnimation(0, dy, d) { EasingFunction = ease }));
         if (s0 != s1)
         {
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(s0, s1, d) { EasingFunction = ease });
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(s0, s1, d) { EasingFunction = ease });
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, Slow(new DoubleAnimation(s0, s1, d) { EasingFunction = ease }));
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, Slow(new DoubleAnimation(s0, s1, d) { EasingFunction = ease }));
         }
-        if (rot != 0) rotate.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(-rot / 2, rot / 2, d));
+        if (rot != 0) rotate.BeginAnimation(RotateTransform.AngleProperty, Slow(new DoubleAnimation(-rot / 2, rot / 2, d)));
 
-        var fade = fadeIn <= 0 ? Frames(ms, (0, 1), (0.6, 1), (1, 0)) : Frames(ms, (0, 0), (fadeIn, 1), (Math.Max(fadeIn, 0.6), 1), (1, 0));
+        // Mood particles (z's, tears, hearts) drift slowly: 24 fps is plenty.
+        var fade = Slow(fadeIn <= 0 ? Frames(ms, (0, 1), (0.6, 1), (1, 0)) : Frames(ms, (0, 0), (fadeIn, 1), (Math.Max(fadeIn, 0.6), 1), (1, 0)));
         fade.Completed += (_, _) => _fx.Children.Remove(el);
         el.BeginAnimation(OpacityProperty, fade);
     }
@@ -826,13 +836,26 @@ public sealed class ClosedFaceActivity : UserControl
     private static void Animate(Animatable target, DependencyProperty prop, double from, double to, int ms,
         bool autoReverse = false, bool forever = false, bool hold = false)
     {
-        target.BeginAnimation(prop, new DoubleAnimation(from, to, Ms(ms))
+        var a = new DoubleAnimation(from, to, Ms(ms))
         {
             AutoReverse = autoReverse,
             RepeatBehavior = forever ? RepeatBehavior.Forever : new RepeatBehavior(1),
             FillBehavior = hold || !autoReverse ? FillBehavior.HoldEnd : FillBehavior.Stop,
             EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
-        });
+        };
+        target.BeginAnimation(prop, forever ? Slow(a) : a);
+    }
+
+    /// <summary>
+    /// Endless idle motion runs at <see cref="IdleFps"/>, not 60: the notch is a
+    /// large see-through window that Windows copies back from the GPU on every
+    /// redraw, so a 2 px head bob at 60 fps cost ~30% of a CPU core.
+    /// </summary>
+    private const int IdleFps = 24;
+    private static T Slow<T>(T t) where T : Timeline
+    {
+        Timeline.SetDesiredFrameRate(t, IdleFps);
+        return t;
     }
 
     private static void Keys(Animatable target, DependencyProperty prop, int ms, params (double At, double Value)[] frames) =>

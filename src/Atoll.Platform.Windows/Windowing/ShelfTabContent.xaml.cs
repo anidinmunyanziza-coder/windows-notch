@@ -194,7 +194,48 @@ public partial class ShelfTabContent : UserControl
         card.PreviewMouseLeftButtonDown += (_, e) => { _dragStart = e.GetPosition(this); _dragCandidate = item; };
         card.MouseMove += OnCardMouseMove;
 
+        // Click: Quick Look (a big preview drops out of the notch);
+        // double-click: open the file.
+        card.MouseLeftButtonUp += (_, e) =>
+        {
+            if (_dragCandidate != item) return; // became a drag
+            _dragCandidate = null;
+            if (e.OriginalSource is DependencyObject d && IsInside<Button>(d)) return;
+            if (e.ClickCount >= 2)
+            {
+                NotchDropWindow.Shared.Dismiss("quicklook");
+                DropCards.Open(item.FilePath, null, null);
+                return;
+            }
+            QuickLook(item.FilePath);
+        };
+
         return card;
+    }
+
+    private static bool IsInside<T>(DependencyObject d) where T : DependencyObject
+    {
+        for (var x = d; x is not null; x = VisualTreeHelper.GetParent(x))
+            if (x is T) return true;
+        return false;
+    }
+
+    private void QuickLook(string path)
+    {
+        if (!File.Exists(path) && !Directory.Exists(path)) return;
+        if (Window.GetWindow(this) is not NotchWindow w || w.GetAnchor() is not { } anchor) return;
+        var drop = NotchDropWindow.Shared;
+        if (drop.CurrentKey == "quicklook:" + path) { drop.Dismiss(); return; } // click again closes
+        // Keep the notch open while the preview is up and under the pointer.
+        var shell = Shell;
+        shell?.BeginClipboardDrag();
+        var hold = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        hold.Tick += (_, _) => { if (drop.IsMouseOver || w.IsMouseOver) shell?.BeginClipboardDrag(); };
+        hold.Start();
+        drop.Present(anchor, "quicklook:" + path, DropCards.QuickLook(path, () => drop.Dismiss(), null),
+            width: 468, autoClose: TimeSpan.FromSeconds(8),
+            onClosed: () => { hold.Stop(); shell?.EndClipboardDrag(); },
+            track: w.GetAnchor);
     }
 
     private void OnCardMouseMove(object sender, MouseEventArgs e)

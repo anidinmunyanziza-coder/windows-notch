@@ -55,6 +55,32 @@ public sealed class VolumeMonitor : IDisposable
         try { _endpoint?.SetMasterVolumeLevelScalar(Math.Clamp(scalar, 0f, 1f), ref ctx); } catch { }
     }
 
+    /// <summary>Whether the default microphone is muted (null: no mic).</summary>
+    public static bool? MicMuted
+    {
+        get => WithMic(e => e.GetMute(out var m) == 0 ? m : (bool?)null);
+        set
+        {
+            if (value is not { } mute) return;
+            WithMic(e => { var ctx = Guid.Empty; e.SetMute(mute, ref ctx); return (bool?)null; });
+        }
+    }
+
+    private static bool? WithMic(Func<IAudioEndpointVolume, bool?> use)
+    {
+        try
+        {
+            var en = (IMMDeviceEnumerator)new MMDeviceEnumerator();
+            if (en.GetDefaultAudioEndpoint(1 /* eCapture */, 0 /* eConsole */, out var device) != 0 || device is null) return null;
+            var iid = typeof(IAudioEndpointVolume).GUID;
+            if (device.Activate(ref iid, 1, IntPtr.Zero, out var obj) != 0) return null;
+            var ep = (IAudioEndpointVolume)obj;
+            try { return use(ep); }
+            finally { Marshal.ReleaseComObject(ep); Marshal.ReleaseComObject(device); Marshal.ReleaseComObject(en); }
+        }
+        catch { return null; }
+    }
+
     private void Attach()
     {
         lock (_gate)

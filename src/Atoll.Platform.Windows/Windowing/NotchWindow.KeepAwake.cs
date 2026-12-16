@@ -35,14 +35,26 @@ public partial class NotchWindow
         return mins >= 60 ? $"{mins / 60}h {mins % 60:00}m" : $"{mins}m";
     }
 
+    /// <summary>Keep Awake on (until turned off) or off, e.g. from Control Center.</summary>
+    public void SetKeepAwake(bool on)
+    {
+        if (!on) { StopKeepAwake(); return; }
+        _awakeStep = AwakeSteps.Length - 1; // 0 = until turned off
+        StartAwakeStep(AwakeSteps[_awakeStep]!.Value);
+    }
+
     private void CycleKeepAwake()
     {
         _awakeStep = (_awakeStep + 1) % AwakeSteps.Length;
         var step = AwakeSteps[_awakeStep];
         if (step is null) { StopKeepAwake(); return; }
+        StartAwakeStep(step.Value);
+    }
 
+    private void StartAwakeStep(int step)
+    {
         KeepAwake.Set(true);
-        _awakeUntil = step == 0 ? null : DateTime.UtcNow.AddMinutes(step.Value);
+        _awakeUntil = step == 0 ? null : DateTime.UtcNow.AddMinutes(step);
         _logger?.LogInfo($"Keep awake {(step == 0 ? "until turned off" : $"for {step} min")}");
         if (_awakeTimer is null)
         {

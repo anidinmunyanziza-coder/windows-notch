@@ -151,6 +151,7 @@ public partial class App : Application
         WireTray(_host.Services, shell);
         WireUpdates(settingsService);
         WireDock(settingsService, _host.Services.GetRequiredService<ILogger>());
+        WireExtras(_host.Services);
     }
 
     // ------------------------------------------------------------------
@@ -303,7 +304,9 @@ public partial class App : Application
             {
                 try
                 {
-                    Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true });
+                    // The new copy waits for this one to exit, or it would find it
+                    // still running and quit (single instance).
+                    Process.Start(new ProcessStartInfo(exe, $"--wait-pid {Environment.ProcessId}") { UseShellExecute = false });
                 }
                 catch (Exception ex)
                 {
@@ -549,19 +552,21 @@ public partial class App : Application
         return null;
     }
 
-    protected override async void OnExit(ExitEventArgs e)
+    protected override void OnExit(ExitEventArgs e)
     {
         base.OnExit(e);
+        // Synchronous on purpose: an await here resumes on the dispatcher that is
+        // shutting down, so the rest never ran and the process lingered (seen
+        // after "Restart Atoll": the old copy stayed alive next to the new one).
         if (_host is not null)
         {
-            try
-            {
-                await _host.StopAsync(TimeSpan.FromSeconds(3));
-            }
+            try { Task.Run(() => _host.StopAsync(TimeSpan.FromSeconds(3))).Wait(TimeSpan.FromSeconds(4)); }
             catch { /* best effort */ }
-            _host.Dispose();
+            try { _host.Dispose(); } catch { }
         }
-        _singleInstanceMutex?.ReleaseMutex();
+        try { _singleInstanceMutex?.ReleaseMutex(); } catch { /* not owned */ }
         _singleInstanceMutex?.Dispose();
+        // Hooks and helper threads must not keep a closed app alive.
+        Environment.Exit(e.ApplicationExitCode);
     }
 }

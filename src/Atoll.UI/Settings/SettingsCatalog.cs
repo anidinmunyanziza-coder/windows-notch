@@ -43,6 +43,21 @@ public static class SettingsCatalog
         string? hint = null, string? dependsOn = null)
         => new(key, label, hint, SettingKind.Choice, def, Options: options, DependsOn: dependsOn);
 
+    private static readonly SettingOption[] CornerActions =
+    {
+        new("none", "Nothing"),
+        new("taskview", "Task view"),
+        new("desktop", "Show desktop"),
+        new("notifications", "Notifications"),
+        new("start", "Start menu"),
+        new("livetext", "Live Text"),
+        new("controlcenter", "Control Center"),
+        new("record", "Start or stop recording"),
+        new("lock", "Lock screen"),
+        new("screensaver", "Screen saver"),
+        new("screenoff", "Turn screen off"),
+    };
+
     private static SettingGroup Group(string? header, params SettingItem[] items) => new(header, items);
 
     public static IReadOnlyList<SettingsPage> Pages { get; } = new[]
@@ -98,7 +113,11 @@ public static class SettingsCatalog
             Group("Notices",
                 Toggle("showDownloadNotices", "Finished downloads", true, "Shows the file name when a download in your Downloads folder finishes."),
                 Toggle("showNetworkNotices", "Network changes", true, "Wi-Fi or Ethernet connected, offline, and VPN on or off."),
-                Toggle("showFocusNotices", "Do not disturb", true, "Shows when Do not disturb or Focus turns on or off.")),
+                Toggle("showFocusNotices", "Do not disturb", true, "Shows when Do not disturb or Focus turns on or off."),
+                Toggle("showNotificationsInNotch", "Notifications", true,
+                    "New Windows notifications drop out of the notch. Hidden while Do Not Disturb is on."),
+                Toggle("showScreenshotThumbnail", "Screenshot preview", true,
+                    "After a screenshot, a thumbnail drops out of the notch. Drag it into any app, or click to open.")),
         }),
 
         new SettingsPage("Dock", "\uE71D", C(0x64D2FF), "Shortcuts on the side of the screen. Hover the thin tab on the edge to open it.", new[]
@@ -115,6 +134,67 @@ public static class SettingsCatalog
                     new SettingOption("glass", "Liquid glass"),
                     new SettingOption("black", "Black"),
                 }, "Liquid glass blurs what's behind it. It doesn't show in screenshots or screen shares.", dependsOn: "enableShortcutDock")),
+        }),
+
+        new SettingsPage("Widgets", "\uE706", C(0xFFD60A), "Weather and world clocks on your desktop, Live Text and hot corners.", new[]
+        {
+            Group("Weather and clocks",
+                Toggle("enableWeatherWidget", "Weather widget", true, "A glass widget on your desktop. Drag it anywhere."),
+                new SettingItem("weatherCity", "City", "Your city, e.g. \"Kigali\". Only this name is sent to Open-Meteo, a free weather service.",
+                    SettingKind.Text, "", DependsOn: "enableWeatherWidget"),
+                Choice("weatherUnits", "Units", "c", new[]
+                {
+                    new SettingOption("c", "°C"),
+                    new SettingOption("f", "°F"),
+                }, dependsOn: "enableWeatherWidget"),
+                new SettingItem("worldClocks", "World clocks", "Up to 3 cities, separated by commas, e.g. \"London, Tokyo\".",
+                    SettingKind.Text, "", DependsOn: "enableWeatherWidget"),
+                Choice("widgetLook", "Look", "glass", new[]
+                {
+                    new SettingOption("glass", "Liquid glass"),
+                    new SettingOption("black", "Black"),
+                }, dependsOn: "enableWeatherWidget")),
+            Group("Live Activities",
+                Toggle("enableLiveActivities", "Live Activities", true, "Live scores and a flight you're tracking float on top while something is on. Drag them anywhere."),
+                new SettingItem("liveTeams", "Teams", "Teams to follow, separated by commas, e.g. \"Lakers, Arsenal\". Scores come from ESPN's public scoreboards.",
+                    SettingKind.Text, "", DependsOn: "enableLiveActivities"),
+                new SettingItem("liveFlight", "Flight", "A flight's callsign with the 3-letter airline code, e.g. \"UAL123\" for United 123. Only this is sent, to adsb.lol.",
+                    SettingKind.Text, "", DependsOn: "enableLiveActivities"),
+                Choice("liveLook", "Look", "glass", new[]
+                {
+                    new SettingOption("glass", "Liquid glass"),
+                    new SettingOption("black", "Black"),
+                }, dependsOn: "enableLiveActivities")),
+            Group("Spotlight",
+                Toggle("enableSpotlight", "Spotlight", true, "Search apps and files, do maths and convert units from anywhere."),
+                Choice("spotlightHotkey", "Shortcut", "alt-space", new[]
+                {
+                    new SettingOption("alt-space", "Alt+Space"),
+                    new SettingOption("ctrl-alt-space", "Ctrl+Alt+Space"),
+                }, "Alt+Space replaces the window menu shortcut, and PowerToys Run uses it too.", dependsOn: "enableSpotlight"),
+                Choice("spotlightLook", "Look", "glass", new[]
+                {
+                    new SettingOption("glass", "Liquid glass"),
+                    new SettingOption("black", "Black"),
+                }, dependsOn: "enableSpotlight")),
+            Group("Control Center",
+                Toggle("enableControlCenter", "Control Center", true, "Press Ctrl+Alt+C for Wi-Fi, Bluetooth, microphone, dark mode, Keep Awake, brightness, sound and now playing."),
+                Choice("controlCenterLook", "Look", "glass", new[]
+                {
+                    new SettingOption("glass", "Liquid glass"),
+                    new SettingOption("black", "Black"),
+                }, dependsOn: "enableControlCenter")),
+            Group("Live Text",
+                Toggle("enableLiveText", "Live Text", true, "Press Ctrl+Alt+T, then drag over any text on screen, even in pictures or videos, to copy it.")),
+            Group("Screen recording",
+                Toggle("enableScreenRecording", "Screen recording", true,
+                    "Press Ctrl+Alt+R to record the screen under the pointer; a red dot and the time show in the notch. Click the notch or press Ctrl+Alt+R again to stop. Saved to Videos\\Atoll Recordings, without sound.")),
+            Group("Hot corners",
+                Toggle("enableHotCorners", "Hot corners", true, "Push the pointer into a screen corner and hold it there to run an action."),
+                Choice("hotCornerTopLeft", "Top left", "taskview", CornerActions, dependsOn: "enableHotCorners"),
+                Choice("hotCornerTopRight", "Top right", "none", CornerActions, dependsOn: "enableHotCorners"),
+                Choice("hotCornerBottomLeft", "Bottom left", "none", CornerActions, dependsOn: "enableHotCorners"),
+                Choice("hotCornerBottomRight", "Bottom right", "none", CornerActions, dependsOn: "enableHotCorners")),
         }),
 
         new SettingsPage("Tabs", "", C(0xBF5AF2), "Tabs in the open notch, and their options.", new[]

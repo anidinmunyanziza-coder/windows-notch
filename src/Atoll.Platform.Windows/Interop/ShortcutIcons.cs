@@ -20,14 +20,20 @@ public static class ShortcutIcons
     private static readonly HttpClient Http = CreateClient();
 
     /// <summary>Shell icon for a path, "shell:AppsFolder\…" item or "::{CLSID}".</summary>
-    public static BitmapSource? ShellIcon(string parsingName, int size = 96)
+    public static BitmapSource? ShellIcon(string parsingName, int size = 96) => ShellImage(parsingName, size, thumbnail: false);
+
+    /// <summary>The shell's picture of a file: with <paramref name="thumbnail"/>,
+    /// its preview (a PDF's first page, a video frame) where Windows has one,
+    /// else its icon.</summary>
+    public static BitmapSource? ShellImage(string parsingName, int size, bool thumbnail)
     {
         IntPtr hbmp = IntPtr.Zero;
         try
         {
             SHCreateItemFromParsingName(parsingName, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out var factory);
-            // SIIGBF_BIGGERSIZEOK | SIIGBF_ICONONLY: the icon, not a thumbnail.
-            if (factory.GetImage(new SIZE { cx = size, cy = size }, 0x1 | 0x4, out hbmp) != 0 || hbmp == IntPtr.Zero) return null;
+            // SIIGBF_BIGGERSIZEOK, plus SIIGBF_ICONONLY for just the icon.
+            var flags = thumbnail ? 0x1 : 0x1 | 0x4;
+            if (factory.GetImage(new SIZE { cx = size, cy = size }, flags, out hbmp) != 0 || hbmp == IntPtr.Zero) return null;
             return FromHBitmap(hbmp);
         }
         catch

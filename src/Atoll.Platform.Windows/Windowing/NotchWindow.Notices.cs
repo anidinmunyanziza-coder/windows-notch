@@ -32,8 +32,49 @@ public partial class NotchWindow
 
     /// <summary>A notice with a file or a click action holds the hover-open so it can be clicked.</summary>
     private bool HoldHoverForNotice =>
-        _vm.State != NotchState.Open && _closedActivity == ClosedPillActivity.Notice && NoticeActive
-        && (_notice!.Path is not null || _notice.Click is not null);
+        _vm.State != NotchState.Open
+        && (_closedActivity == ClosedPillActivity.Recording // don't pop open mid-recording; a click stops it
+            || (_closedActivity == ClosedPillActivity.Notice && NoticeActive
+                && (_notice!.Path is not null || _notice.Click is not null)));
+
+    // ---- Screen recording: red dot and the time so far; click to stop ----
+
+    private static readonly Color RecordRed = Color.FromRgb(0xFF, 0x45, 0x3A);
+    private System.Windows.Threading.DispatcherTimer? _recordTick;
+
+    private static Notice RecordingNotice
+    {
+        get
+        {
+            var t = DateTime.UtcNow - ScreenRecorder.Shared.StartedAt;
+            return new(null, RecordRed, $"{(int)t.TotalMinutes}:{t.Seconds:00}", Swatch: RecordRed);
+        }
+    }
+
+    private void OnRecordingStarted() => Dispatcher.BeginInvoke(() =>
+    {
+        _recordTick ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _recordTick.Tick -= OnRecordTick;
+        _recordTick.Tick += OnRecordTick;
+        _recordTick.Start();
+        RefreshClosedIndicators(forceIfCurrent: null);
+    });
+
+    private void OnRecordTick(object? sender, EventArgs e) =>
+        RefreshLiveText(ClosedPillActivity.Recording, RecordingNotice.Text);
+
+    private void OnRecordingStopped(string? path, string? error) => Dispatcher.BeginInvoke(() =>
+    {
+        _recordTick?.Stop();
+        if (path is not null)
+            ShowNotice(new Notice(ClosedNoticeActivity.DownloadGlyph, NoticeBlue, "Recording saved", Path: path), 5);
+        else
+        {
+            _logger?.LogWarn($"Screen recording: {error}");
+            ShowNotice(new Notice(null, RecordRed, "Recording failed", Swatch: RecordRed), 4);
+        }
+        RefreshClosedIndicators(forceIfCurrent: null);
+    });
 
     private static string FormatBytes(long b) =>
         b >= 1L << 30 ? $"{b / (double)(1L << 30):0.00} GB"
@@ -44,6 +85,11 @@ public partial class NotchWindow
     private bool TryRevealNoticeFile()
     {
         if (!HoldHoverForNotice) return false;
+        if (_closedActivity == ClosedPillActivity.Recording)
+        {
+            ScreenRecorder.Shared.Stop();
+            return true;
+        }
         if (_notice!.Click is { } click)
         {
             _noticeShownUntil = DateTime.MinValue;
@@ -95,6 +141,8 @@ public partial class NotchWindow
         DownloadWatcher.Shared.Progress += OnDownloadProgress;
         NetworkMonitor.Shared.Changed += OnNetworkChanged;
         FocusMonitor.Shared.Changed += OnFocusChanged;
+        ScreenRecorder.Shared.Started += OnRecordingStarted;
+        ScreenRecorder.Shared.Stopped += OnRecordingStopped;
     }
 
     private void DetachNoticeSources()
@@ -106,6 +154,8 @@ public partial class NotchWindow
         DownloadWatcher.Shared.Progress -= OnDownloadProgress;
         NetworkMonitor.Shared.Changed -= OnNetworkChanged;
         FocusMonitor.Shared.Changed -= OnFocusChanged;
+        ScreenRecorder.Shared.Started -= OnRecordingStarted;
+        ScreenRecorder.Shared.Stopped -= OnRecordingStopped;
     }
 
     /// <summary>A new release: click the notice to install it.</summary>

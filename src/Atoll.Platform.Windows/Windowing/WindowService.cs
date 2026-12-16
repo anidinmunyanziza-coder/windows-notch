@@ -117,6 +117,12 @@ public sealed class WindowService : IWindowService
         return window?.GetAnchor();
     }
 
+    /// <summary>The first notch (for app-wide toggles like Keep Awake).</summary>
+    public NotchWindow? FirstNotch
+    {
+        get { lock (_lock) return _windowsByDisplay.Values.FirstOrDefault(); }
+    }
+
     private void ForEachWindow(Action<NotchWindow> action)
     {
         lock (_lock)
