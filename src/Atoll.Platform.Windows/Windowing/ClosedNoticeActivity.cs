@@ -36,6 +36,8 @@ public sealed class ClosedNoticeActivity : UserControl
         "M 4.5,6.5 H 19.5 V 15.5 H 4.5 Z M 8.5,19.5 H 15.5 M 12,15.5 V 19.5 M 8,10 V 12 M 10.7,10 V 12 M 13.3,10 V 12 M 16,10 V 12");
     public static readonly Geometry LockGlyph = Frozen(
         "M 7.5,11 V 8 C 7.5,5.3 9.5,3.5 12,3.5 C 14.5,3.5 16.5,5.3 16.5,8 V 11 M 5.5,11 H 18.5 V 20.5 H 5.5 Z");
+    public static readonly Geometry KeyboardGlyph = Frozen(
+        "M 3,6.5 H 21 V 17.5 H 3 Z M 6.5,10 L 6.5,10.1 M 9.8,10 L 9.8,10.1 M 13.1,10 L 13.1,10.1 M 16.5,10 L 16.5,10.1 M 8,14 H 16");
     public static readonly Geometry MoonGlyph = Frozen(
         "M 19.5,14.8 C 15.2,16.4 10.3,14.2 8.7,9.9 C 8,8 8,5.9 8.7,4 C 4.4,5.6 2.2,10.5 3.8,14.8 C 5.4,19.1 10.3,21.3 14.6,19.7 C 16.9,18.8 18.7,17 19.5,14.8 Z");
 

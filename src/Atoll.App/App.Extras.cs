@@ -90,6 +90,7 @@ public partial class App
         }
         catch (Exception ex) { logger.LogWarn($"Control Center hotkey unavailable: {ex.Message}"); }
 
+        WireTools(services, settings, logger, Anchor);
         WireSpotlight(services, settings, logger);
         WireWeather(settings, logger);
         WireLiveActivities(settings, logger);

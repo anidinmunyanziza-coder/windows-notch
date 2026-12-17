@@ -197,6 +197,23 @@ public static class SettingsCatalog
                 Choice("hotCornerBottomRight", "Bottom right", "none", CornerActions, dependsOn: "enableHotCorners")),
         }),
 
+        new SettingsPage("Tools", "\uE90F", C(0x30D158), "Everyday Windows helpers: plain-text paste, Look Up, sound outputs, keyboard languages and update restarts.", new[]
+        {
+            Group("Typing",
+                Toggle("enablePastePlain", "Paste and Match Style", true,
+                    "Press Ctrl+Alt+V to paste copied text without its fonts, colours or links. Your clipboard is put back afterwards."),
+                Toggle("enableLookUp", "Look Up", true,
+                    "Select a word in any app and press Ctrl+Alt+D for its definition. Only the word is sent to dictionaryapi.dev, a free dictionary."),
+                Toggle("showKeyboardLayoutNotices", "Keyboard language", true,
+                    "When Win+Space or Alt+Shift switches the keyboard language, the notch shows the new one. Only when you have more than one.")),
+            Group("Sound",
+                Toggle("enableAudioSwitcher", "Sound output switcher", true,
+                    "Press Ctrl+Alt+A to pick speakers, headphones or a monitor. Press it again to switch to the next one.")),
+            Group("Windows Update",
+                Toggle("warnBeforeUpdateRestart", "Warn before update restarts", true,
+                    "When an update is waiting for a restart, the notch asks when to restart: tonight at 3:00 AM, now, or later. Reminds you every 4 hours.")),
+        }),
+
         new SettingsPage("Tabs", "", C(0xBF5AF2), "Tabs in the open notch, and their options.", new[]
         {
             Group(null,

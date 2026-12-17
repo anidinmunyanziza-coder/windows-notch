@@ -143,6 +143,8 @@ public partial class NotchWindow
         FocusMonitor.Shared.Changed += OnFocusChanged;
         ScreenRecorder.Shared.Started += OnRecordingStarted;
         ScreenRecorder.Shared.Stopped += OnRecordingStopped;
+        KeyboardLayoutMonitor.Shared.Changed += OnKeyboardLayoutChanged;
+        KeyboardLayoutMonitor.Shared.Start();
     }
 
     private void DetachNoticeSources()
@@ -156,6 +158,15 @@ public partial class NotchWindow
         FocusMonitor.Shared.Changed -= OnFocusChanged;
         ScreenRecorder.Shared.Started -= OnRecordingStarted;
         ScreenRecorder.Shared.Stopped -= OnRecordingStopped;
+        KeyboardLayoutMonitor.Shared.Changed -= OnKeyboardLayoutChanged;
+        KeyboardLayoutMonitor.Shared.Stop();
+    }
+
+    /// <summary>Win+Space or Alt+Shift switched the keyboard layout: flash the new one.</summary>
+    private void OnKeyboardLayoutChanged(string code, string name)
+    {
+        if (!_shell.GetSetting("showKeyboardLayoutNotices", true)) return;
+        ShowNotice(new Notice(ClosedNoticeActivity.KeyboardGlyph, NoticeBlue, $"{code} · {name}"), 1.8);
     }
 
     /// <summary>A new release: click the notice to install it.</summary>

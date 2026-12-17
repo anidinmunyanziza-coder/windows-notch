@@ -368,6 +368,12 @@ public sealed class ClipboardService : IClipboardService
         var data = WpfClipboard.GetDataObject();
         if (data is null) return null;
 
+        // Content Atoll borrows the clipboard for (Paste and Match Style, Look Up),
+        // and anything else marked private by its app, stays out of the history.
+        if (Atoll.Platform.Windows.Interop.TextActions.ClipboardQuiet
+            || data.GetDataPresent(Atoll.Platform.Windows.Interop.TextActions.ExcludeFormat))
+            return null;
+
         // Priority 1: files. Image files opened from Explorer are treated as
         // images (the original ClipboardManager does the same), otherwise the
         // entry is a file list.
