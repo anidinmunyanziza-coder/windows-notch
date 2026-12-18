@@ -216,8 +216,7 @@ public sealed class ControlCenterWindow : Window
                 pending.Start();
             }));
         }
-        _body.Children.Add(SliderModule("Sound", "", VolumeMonitor.Shared.Volume,
-            v => VolumeMonitor.Shared.SetVolume((float)v)));
+        _body.Children.Add(SoundModule());
 
         // Now playing.
         if (_media?.CurrentState is { IsPlayerIdle: false } st && !string.IsNullOrEmpty(st.Title))
@@ -364,6 +363,128 @@ public sealed class ControlCenterWindow : Window
     // ------------------------------------------------------------------
     // Sliders
     // ------------------------------------------------------------------
+
+    /// <summary>Whether the per-app list is open; kept between openings.</summary>
+    private static bool _mixerOpen = true;
+
+    /// <summary>The Sound slider, plus each app's own volume and mute under it
+    /// (Windows' volume mixer). A browser is one row: Windows doesn't split tabs.</summary>
+    private FrameworkElement SoundModule()
+    {
+        var apps = AppVolumes.List(6);
+        var stack = new StackPanel { Margin = new Thickness(12, 9, 12, 12) };
+
+        var head = new DockPanel { Margin = new Thickness(2, 0, 0, 7), Background = Brushes.Transparent };
+        var chevron = Glyph(_mixerOpen ? "\uE70E" : "\uE70D", 10, Muted);
+        var toggle = new Border
+        {
+            Child = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Children =
+                {
+                    new TextBlock { Text = apps.Count == 1 ? "1 app" : $"{apps.Count} apps", Foreground = Muted, FontSize = 11.5, Margin = new Thickness(0, 0, 6, 0) },
+                    chevron,
+                },
+            },
+            Background = Brushes.Transparent, Cursor = Cursors.Hand, Padding = new Thickness(6, 0, 2, 0),
+            Visibility = apps.Count > 0 ? Visibility.Visible : Visibility.Collapsed,
+        };
+        DockPanel.SetDock(toggle, Dock.Right);
+        head.Children.Add(toggle);
+        head.Children.Add(new TextBlock { Text = "Sound", Foreground = Brushes.White, FontSize = 12.5, FontWeight = FontWeights.SemiBold });
+        stack.Children.Add(head);
+        stack.Children.Add(Track(VolumeMonitor.Shared.Volume, v => VolumeMonitor.Shared.SetVolume((float)v), 26, "\uE767"));
+
+        var list = new StackPanel { Margin = new Thickness(0, 8, 0, 0), Visibility = _mixerOpen ? Visibility.Visible : Visibility.Collapsed };
+        foreach (var app in apps) list.Children.Add(AppRow(app));
+        stack.Children.Add(list);
+        toggle.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            _mixerOpen = !_mixerOpen;
+            list.Visibility = _mixerOpen ? Visibility.Visible : Visibility.Collapsed;
+            chevron.Text = _mixerOpen ? "\uE70E" : "\uE70D";
+        };
+
+        var m = Module(stack);
+        m.Margin = new Thickness(0, 0, 0, Gap);
+        return m;
+    }
+
+    private FrameworkElement AppRow(AppAudio app)
+    {
+        FrameworkElement icon = app.ExePath is { } p && ShortcutIcons.ShellIcon(p, 48) is { } img
+            ? new Image { Source = img, Width = 20, Height = 20 }
+            : Glyph(app.IsSystemSounds ? "\uE7F4" : "\uE8D6", 14, Brushes.White);
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        icon.Margin = new Thickness(2, 0, 8, 0);
+        var name = new TextBlock
+        {
+            Text = app.Name, Foreground = Brushes.White, FontSize = 11.5, Width = 78,
+            TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, ToolTip = app.Name,
+        };
+        var muted = app.Muted;
+        var glyph = Glyph(muted ? "\uE74F" : "\uE767", 13, muted ? Frozen(Color.FromRgb(0xFF, 0x45, 0x3A)) : Muted);
+        Grid track = null!;
+        track = Track(app.Volume, v =>
+        {
+            app.Volume = (float)v;
+            if (muted && v > 0) SetMute(false);
+        }, 16, null);
+        track.Opacity = muted ? 0.45 : 1;
+        void SetMute(bool on)
+        {
+            muted = on;
+            app.Muted = on;
+            glyph.Text = on ? "\uE74F" : "\uE767";
+            glyph.Foreground = on ? Frozen(Color.FromRgb(0xFF, 0x45, 0x3A)) : Muted;
+            track.Opacity = on ? 0.45 : 1;
+        }
+        var mute = IconButton(glyph, () => SetMute(!muted));
+        mute.Width = mute.Height = 26;
+        mute.ToolTip = muted ? $"Unmute {app.Name}" : $"Mute {app.Name}";
+        mute.Margin = new Thickness(4, 0, -4, 0);
+
+        var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3), Opacity = app.IsActive ? 1 : 0.7 };
+        DockPanel.SetDock(icon, Dock.Left);
+        DockPanel.SetDock(name, Dock.Left);
+        DockPanel.SetDock(mute, Dock.Right);
+        row.Children.Add(icon);
+        row.Children.Add(name);
+        row.Children.Add(mute);
+        row.Children.Add(track);
+        return row;
+    }
+
+    /// <summary>A rounded white-fill slider, 0–1.</summary>
+    private Grid Track(double value, Action<double> changed, double H, string? glyph)
+    {
+        var fill = new Border { Background = Brushes.White, CornerRadius = new CornerRadius(H / 2), HorizontalAlignment = HorizontalAlignment.Left };
+        var track = new Grid { Height = H, Background = Brushes.Transparent, Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center };
+        track.Children.Add(new Border { Background = OffDot, CornerRadius = new CornerRadius(H / 2) });
+        track.Children.Add(fill);
+        if (glyph is not null)
+        {
+            var icon = Glyph(glyph, 13, Frozen(Color.FromRgb(0x48, 0x48, 0x4A)));
+            icon.HorizontalAlignment = HorizontalAlignment.Left;
+            icon.Margin = new Thickness(8, 0, 0, 0);
+            track.Children.Add(icon);
+        }
+        void Show(double v) => fill.Width = Math.Max(H, H + (track.ActualWidth - H) * Math.Clamp(v, 0, 1));
+        double At(MouseEventArgs e) => Math.Clamp((e.GetPosition(track).X - H / 2) / Math.Max(1, track.ActualWidth - H), 0, 1);
+        track.SizeChanged += (_, _) => Show(value);
+        track.MouseLeftButtonDown += (_, e) => { track.CaptureMouse(); value = At(e); Show(value); changed(value); e.Handled = true; };
+        track.MouseMove += (_, e) =>
+        {
+            if (!track.IsMouseCaptured) return;
+            value = At(e);
+            Show(value);
+            changed(value);
+        };
+        track.MouseLeftButtonUp += (_, _) => track.ReleaseMouseCapture();
+        return track;
+    }
 
     private FrameworkElement SliderModule(string label, string glyph, double value, Action<double> changed)
     {

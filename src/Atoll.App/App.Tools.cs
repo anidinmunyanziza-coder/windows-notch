@@ -39,6 +39,10 @@ public partial class App
             catch (Exception ex) { logger.LogWarn($"Paste plain: {ex.Message}"); }
         });
 
+        // Launchpad: Ctrl+Alt+L shows every app in a full-screen grid.
+        Hotkey("launchpad", Key.L, "Launchpad", "enableLaunchpad",
+            () => LaunchpadWindow.Toggle(settings.Get("launchpadLook", "glass") != "black", logger));
+
         // Look Up: Ctrl+Alt+D defines the selected word.
         Hotkey("lookUp", Key.D, "Look Up", "enableLookUp", () => LookUpWindow.Start(logger));
 

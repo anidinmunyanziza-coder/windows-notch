@@ -148,6 +148,7 @@ public sealed class HotCorners : IDisposable
         "screensaver" => "Screen saver",
         "livetext" => "Live Text",
         "controlcenter" => "Control Center",
+        "launchpad" => "Launchpad",
         "record" => ScreenRecorder.Shared.IsRecording ? "Stop recording" : "Record screen",
         _ => action,
     };

@@ -23,6 +23,7 @@
         <Geometry x:Key="PauseFill">M 6.4,4.6 C 6.4,3.9 7,3.4 7.6,3.4 H 9.4 C 10.1,3.4 10.6,3.9 10.6,4.6 V 19.4 C 10.6,20.1 10.1,20.6 9.4,20.6 H 7.6 C 7,20.6 6.4,20.1 6.4,19.4 Z M 13.4,4.6 C 13.4,3.9 14,3.4 14.6,3.4 H 16.4 C 17.1,3.4 17.6,3.9 17.6,4.6 V 19.4 C 17.6,20.1 17.1,20.6 16.4,20.6 H 14.6 C 14,20.6 13.4,20.1 13.4,19.4 Z</Geometry>
         <Geometry x:Key="ForwardFill">M 1.6,6.9 C 1.6,6 2.6,5.5 3.3,6 L 10.9,11.1 C 11.5,11.5 11.5,12.5 10.9,12.9 L 3.3,18 C 2.6,18.5 1.6,18 1.6,17.1 Z M 11.9,6.9 C 11.9,6 12.9,5.5 13.6,6 L 21.2,11.1 C 21.8,11.5 21.8,12.5 21.2,12.9 L 13.6,18 C 12.9,18.5 11.9,18 11.9,17.1 Z</Geometry>
         <Geometry x:Key="ShuffleLine">M 3,7.5 H 6.2 C 9.8,7.5 11.2,16.5 14.8,16.5 H 20 M 3,16.5 H 6.2 C 7.8,16.5 8.9,14.7 9.8,12.8 M 12.9,10 C 13.6,8.6 14.3,7.5 14.8,7.5 H 20 M 17.6,5 L 20.2,7.5 L 17.6,10 M 17.6,14 L 20.2,16.5 L 17.6,19</Geometry>
+        <Geometry x:Key="OutputLine">M 6.5,15.5 H 5 C 3.9,15.5 3,14.6 3,13.5 V 6 C 3,4.9 3.9,4 5,4 H 19 C 20.1,4 21,4.9 21,6 V 13.5 C 21,14.6 20.1,15.5 19,15.5 H 17.5 M 12,13.2 L 16.6,19.6 H 7.4 Z</Geometry>
         <Geometry x:Key="RepeatLine">M 4.2,11.4 V 10 C 4.2,8.4 5.4,7.2 7,7.2 H 19.2 M 16.6,4.6 L 19.2,7.2 L 16.6,9.8 M 19.8,12.6 V 14 C 19.8,15.6 18.6,16.8 17,16.8 H 4.8 M 7.4,19.4 L 4.8,16.8 L 7.4,14.2</Geometry>
 
         <!-- Borderless transport button: soft halo on hover, press-shrink. -->
@@ -215,6 +216,14 @@
                                HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0 0 0 0.5"
                                Visibility="Collapsed"/>
                 </Grid>
+            </Button>
+
+            <!-- Sound output, like AirPlay on the Mac -->
+            <Button x:Name="OutputButton" Style="{StaticResource TransportButton}" Width="34" Height="34" Margin="10 0 0 0"
+                    ToolTip="Sound output" Click="OnOutput" Foreground="#8E8E93">
+                <Path Data="{StaticResource OutputLine}" Width="17" Height="17" Stretch="Uniform"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                      StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
             </Button>
         </StackPanel>
     </Grid>

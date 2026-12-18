@@ -69,6 +69,15 @@ public sealed class ShortcutDockWindow : Window
     private int _fullscreenTicks;
     private readonly Dictionary<string, BitmapSource?> _icons = new();
 
+    // Unread badges: notifications from each tile's app, checked every 4 s.
+    private readonly Dictionary<string, (Border Badge, TextBlock Text)> _badges = new();
+    private Dictionary<string, int> _counts = new();
+    private readonly DispatcherTimer _badgeTimer = new() { Interval = TimeSpan.FromSeconds(4) };
+    private bool _badgeBusy;
+
+    /// <summary>Red unread counts on app tiles.</summary>
+    public bool ShowBadges { get; set; } = true;
+
     // Drag-to-reorder (edit mode).
     private FrameworkElement? _pressTile;
     private DockShortcut? _pressItem;
@@ -186,9 +195,13 @@ public sealed class ShortcutDockWindow : Window
         {
             _backdrop.Dispose();
             _watch.Stop();
+            _badgeTimer.Stop();
             _store.Changed -= OnStoreChanged;
         };
         _store.Changed += OnStoreChanged;
+        _badgeTimer.Tick += async (_, _) => await RefreshBadges();
+        _badgeTimer.Start();
+        Loaded += async (_, _) => await RefreshBadges();
 
         BuildTiles();
         EnsureIcons();
@@ -324,8 +337,34 @@ public sealed class ShortcutDockWindow : Window
 
     private void OnStoreChanged() => Dispatcher.BeginInvoke(() => { BuildTiles(); EnsureIcons(); });
 
+    private async Task RefreshBadges()
+    {
+        if (_badgeBusy) return;
+        _badgeBusy = true;
+        try
+        {
+            var senders = ShowBadges ? await NotificationWatcher.SendersAsync() : null;
+            var counts = new Dictionary<string, int>();
+            if (senders is { Count: > 0 })
+                foreach (var s in _store.Items)
+                    if (DockBadges.Count(s, senders) is > 0 and var n) counts[s.Id] = n;
+            _counts = counts;
+            foreach (var id in _badges.Keys) SetBadge(id);
+        }
+        finally { _badgeBusy = false; }
+    }
+
+    private void SetBadge(string id)
+    {
+        if (!_badges.TryGetValue(id, out var b)) return;
+        var n = _counts.GetValueOrDefault(id);
+        b.Text.Text = DockBadges.Label(n);
+        b.Badge.Visibility = n > 0 && !_editing ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void BuildTiles()
     {
+        _badges.Clear();
         _tiles.Children.Clear();
         _tiles.RowDefinitions.Clear();
         _tiles.ColumnDefinitions.Clear();
@@ -368,6 +407,23 @@ public sealed class ShortcutDockWindow : Window
             Tag = s,
         };
         tile.Children.Add(face);
+
+        var badgeText = new TextBlock
+        {
+            FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        };
+        var unread = new Border
+        {
+            MinWidth = 17, Height = 17, CornerRadius = new CornerRadius(8.5), Padding = new Thickness(4, 0, 4, 0.5),
+            Background = Frozen(Color.FromRgb(0xFF, 0x45, 0x3A)),
+            BorderBrush = Frozen(Color.FromArgb(0x50, 0, 0, 0)), BorderThickness = new Thickness(0.5),
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, -6, -6, 0), IsHitTestVisible = false, Child = badgeText,
+        };
+        tile.Children.Add(unread);
+        _badges[s.Id] = (unread, badgeText);
+        SetBadge(s.Id);
 
         if (_editing)
         {

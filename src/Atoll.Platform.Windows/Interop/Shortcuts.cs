@@ -43,6 +43,22 @@ public static class SystemShortcuts
 
 /// <summary>Saved shortcuts in %LOCALAPPDATA%\Atoll\shortcuts.json; their icons
 /// are cached as PNGs beside it so the dock works offline.</summary>
+/// <summary>Unread counts for dock tiles: notifications in the notification
+/// centre from the app a tile opens.</summary>
+public static class DockBadges
+{
+    public static int Count(DockShortcut s, IEnumerable<(string App, string? AppId)> senders)
+    {
+        if (s.Kind != ShortcutKind.App) return 0;
+        return senders.Count(n =>
+            string.Equals(n.AppId, s.Target, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(n.App, s.Name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>"1"…"99", then "99+".</summary>
+    public static string Label(int count) => count > 99 ? "99+" : count.ToString();
+}
+
 public sealed class ShortcutStore
 {
     private static readonly JsonSerializerOptions Json = new()

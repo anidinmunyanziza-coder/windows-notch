@@ -281,6 +281,38 @@ public partial class HomeTabContent : UserControl
         if (Shell is not null) await Shell.SendMediaCommand(MediaCommand.Next);
     }
 
+    /// <summary>Drops the sound-output list out of the notch; picking one
+    /// makes it the Windows default and keeps the list up.</summary>
+    private void OnOutput(object sender, RoutedEventArgs e)
+    {
+        if (Window.GetWindow(this) is not NotchWindow w || w.GetAnchor() is not { } anchor) return;
+        var drop = NotchDropWindow.Shared;
+        if (drop.CurrentKey == "audio") { drop.Dismiss(); return; } // click again closes
+        var shell = Shell;
+        shell?.BeginClipboardDrag(); // keep the notch open while the list is up
+        var hold = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        hold.Tick += (_, _) => { if (drop.IsMouseOver || w.IsMouseOver) shell?.BeginClipboardDrag(); };
+        hold.Start();
+        var refreshing = false;
+        void Show()
+        {
+            drop.Present(anchor, "audio", SystemCards.AudioOutputs(Atoll.Platform.Windows.Interop.AudioSwitcher.Outputs(), o =>
+            {
+                if (!o.IsDefault) Atoll.Platform.Windows.Interop.AudioSwitcher.SetDefault(o.Id);
+                refreshing = true; // the list is swapped for a fresh one, not closed
+                Show();
+            }), width: 320, autoClose: TimeSpan.FromSeconds(6),
+            onClosed: () =>
+            {
+                if (refreshing) { refreshing = false; return; }
+                hold.Stop();
+                shell?.EndClipboardDrag();
+            },
+            track: w.GetAnchor);
+        }
+        Show();
+    }
+
     private async void OnRepeat(object sender, RoutedEventArgs e)
     {
         if (Shell is not null) await Shell.SendMediaCommand(MediaCommand.ToggleRepeat);

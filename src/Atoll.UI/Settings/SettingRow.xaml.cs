@@ -161,7 +161,7 @@ public partial class SettingRow : UserControl
         var options = new System.Collections.Generic.List<SettingOption>
         {
             new("", "Nothing"),
-            new("browser", "Default browser"),
+            new("browser", "New tab in default browser"),
         };
         if (current is not ("" or "browser"))
             options.Add(new SettingOption(current, AppName(current)));

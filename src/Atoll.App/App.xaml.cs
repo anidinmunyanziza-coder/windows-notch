@@ -176,14 +176,17 @@ public partial class App : Application
             _dock = new ShortcutDockWindow(_shortcuts,
                 right: settings.Get("dockSide", "right") != "left",
                 glass: settings.Get("dockLook", "glass") != "black",
-                logger);
+                logger)
+            {
+                ShowBadges = settings.Get("dockBadges", true),
+            };
             _dock.Show();
         }
 
         Apply();
         settings.SettingChanged += (_, e) =>
         {
-            if (e.Key is "enableShortcutDock" or "dockSide" or "dockLook")
+            if (e.Key is "enableShortcutDock" or "dockSide" or "dockLook" or "dockBadges")
                 Current.Dispatcher.BeginInvoke(Apply);
         };
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Current.Dispatcher.BeginInvoke(Apply);
@@ -380,12 +383,17 @@ public partial class App : Application
         Current.Exit += (_, _) => _claps?.Dispose();
     }
 
-    /// <summary>"browser" opens the default browser; anything else (an app,
-    /// shortcut, file or URL) goes to the shell as-is. Empty does nothing.</summary>
+    /// <summary>The page a "browser" clap opens.</summary>
+    internal const string ClapBrowserPage = "https://www.google.com";
+
+    /// <summary>"browser" opens a new tab in the default browser (Windows hands
+    /// a web address to whichever browser is the default, running or not);
+    /// anything else (an app, shortcut, file or URL) goes to the shell as-is.
+    /// Empty does nothing.</summary>
     private static void RunClapAction(string action, ILogger logger)
     {
         if (string.IsNullOrWhiteSpace(action)) return;
-        var target = action == "browser" ? DefaultBrowserPath() ?? "https://www.google.com" : action;
+        var target = action == "browser" ? ClapBrowserPage : action;
         try
         {
             Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
@@ -393,25 +401,6 @@ public partial class App : Application
         catch (Exception ex)
         {
             logger.LogWarn($"Clap action '{target}' failed: {ex.Message}");
-        }
-    }
-
-    private static string? DefaultBrowserPath()
-    {
-        try
-        {
-            using var choice = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
-                @"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice");
-            if (choice?.GetValue("ProgId") is not string progId) return null;
-            using var command = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey($@"{progId}\shell\open\command");
-            var line = (command?.GetValue(null) as string)?.Trim();
-            if (string.IsNullOrEmpty(line)) return null;
-            var exe = line.StartsWith('"') ? line[1..line.IndexOf('"', 1)] : line.Split(' ')[0];
-            return System.IO.File.Exists(exe) ? exe : null;
-        }
-        catch
-        {
-            return null;
         }
     }
 

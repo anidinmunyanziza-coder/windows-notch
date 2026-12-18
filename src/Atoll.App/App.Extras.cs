@@ -103,6 +103,20 @@ public partial class App
 
     private static NotificationWatcher? _notifications;
 
+    /// <summary>"Screenshot copied to clipboard" and the like, from Snipping Tool or
+    /// Game Bar: the screenshot preview already covers these.</summary>
+    internal static bool IsScreenshotNotice(NotificationInfo n)
+    {
+        var id = n.AppId ?? "";
+        if (id.Contains("ScreenSketch", StringComparison.OrdinalIgnoreCase)
+            || id.Contains("SnippingTool", StringComparison.OrdinalIgnoreCase)
+            || n.App.Contains("Snipping Tool", StringComparison.OrdinalIgnoreCase))
+            return true;
+        var text = n.Title + " " + n.Body;
+        return (id.Contains("XboxGamingOverlay", StringComparison.OrdinalIgnoreCase) || n.App.Contains("Game Bar", StringComparison.OrdinalIgnoreCase))
+            && (text.Contains("screenshot", StringComparison.OrdinalIgnoreCase) || text.Contains("captured", StringComparison.OrdinalIgnoreCase));
+    }
+
     private static void WireNotifications(ISettingsService settings, ILogger logger, Func<NotchAnchor?> anchor)
     {
         var queue = new System.Collections.Generic.Queue<NotificationInfo>();
@@ -112,6 +126,14 @@ public partial class App
         {
             if (queue.Count == 0 || anchor() is not { } a) { showing = false; return; }
             showing = true;
+            // Never cover a screenshot preview: wait until it goes back in.
+            if (NotchDropWindow.Shared.CurrentKey == "screenshot")
+            {
+                var wait = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+                wait.Tick += (_, _) => { wait.Stop(); Next(); };
+                wait.Start();
+                return;
+            }
             var n = queue.Dequeue();
             var drop = NotchDropWindow.Shared;
             drop.Present(a, "notification:" + n.Id,
@@ -138,6 +160,11 @@ public partial class App
                 {
                     if (!settings.Get("showNotificationsInNotch", true)) return;
                     if (FocusMonitor.Shared.IsOn) { logger.LogDebug($"Notification from {n.App} held back: Do Not Disturb"); return; }
+                    if (settings.Get("showScreenshotThumbnail", true) && IsScreenshotNotice(n))
+                    {
+                        logger.LogDebug($"Notification from {n.App} skipped: the screenshot preview shows instead");
+                        return;
+                    }
                     logger.LogInfo($"Notification from {n.App}");
                     if (queue.Count < 3) queue.Enqueue(n);
                     if (!showing) Next();
@@ -300,6 +327,7 @@ public partial class App
                     HudToast.Shared.Show(HotCorners.Label(action), null, null, Colors.White, spot, seconds: 1.1);
                 if (action == "livetext") LiveTextOverlay.Start(logger);
                 else if (action == "controlcenter") OpenControlCenter(_services!);
+                else if (action == "launchpad") LaunchpadWindow.Toggle(settings.Get("launchpadLook", "glass") != "black", logger);
                 else if (action == "record") ScreenRecorder.Shared.Toggle();
                 else HotCorners.RunBuiltIn(action);
             });

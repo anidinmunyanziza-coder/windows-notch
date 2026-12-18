@@ -52,6 +52,7 @@ public static class SettingsCatalog
         new("start", "Start menu"),
         new("livetext", "Live Text"),
         new("controlcenter", "Control Center"),
+        new("launchpad", "Launchpad"),
         new("record", "Start or stop recording"),
         new("lock", "Lock screen"),
         new("screensaver", "Screen saver"),
@@ -133,7 +134,10 @@ public static class SettingsCatalog
                 {
                     new SettingOption("glass", "Liquid glass"),
                     new SettingOption("black", "Black"),
-                }, "Liquid glass blurs what's behind it. It doesn't show in screenshots or screen shares.", dependsOn: "enableShortcutDock")),
+                }, "Liquid glass blurs what's behind it. It doesn't show in screenshots or screen shares.", dependsOn: "enableShortcutDock"),
+                Toggle("dockBadges", "Unread badges", true,
+                    "A red count on an app's tile for its notifications in the notification centre. Needs notifications allowed for Atoll.",
+                    dependsOn: "enableShortcutDock")),
         }),
 
         new SettingsPage("Widgets", "\uE706", C(0xFFD60A), "Weather and world clocks on your desktop, Live Text and hot corners.", new[]
@@ -206,6 +210,14 @@ public static class SettingsCatalog
                     "Select a word in any app and press Ctrl+Alt+D for its definition. Only the word is sent to dictionaryapi.dev, a free dictionary."),
                 Toggle("showKeyboardLayoutNotices", "Keyboard language", true,
                     "When Win+Space or Alt+Shift switches the keyboard language, the notch shows the new one. Only when you have more than one.")),
+            Group("Apps",
+                Toggle("enableLaunchpad", "Launchpad", true,
+                    "Press Ctrl+Alt+L for all your apps in a full-screen grid. Type to search, Enter opens, scroll for more pages."),
+                Choice("launchpadLook", "Launchpad look", "glass", new[]
+                {
+                    new SettingOption("glass", "Liquid glass"),
+                    new SettingOption("black", "Black"),
+                }, dependsOn: "enableLaunchpad")),
             Group("Sound",
                 Toggle("enableAudioSwitcher", "Sound output switcher", true,
                     "Press Ctrl+Alt+A to pick speakers, headphones or a monitor. Press it again to switch to the next one.")),

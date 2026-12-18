@@ -59,6 +59,26 @@ public sealed class NotificationWatcher : IDisposable
 
     public void Stop() => _timer.Stop();
 
+    /// <summary>Who each notification in the notification centre is from,
+    /// or null when Windows hasn't allowed reading them. Never asks.</summary>
+    public static async Task<IReadOnlyList<(string App, string? AppId)>?> SendersAsync()
+    {
+        try
+        {
+            var listener = UserNotificationListener.Current;
+            if (listener.GetAccessStatus() != UserNotificationListenerAccessStatus.Allowed) return null;
+            var list = await listener.GetNotificationsAsync(NotificationKinds.Toast);
+            var senders = new List<(string, string?)>(list.Count);
+            foreach (var n in list)
+            {
+                try { senders.Add((n.AppInfo.DisplayInfo.DisplayName, n.AppInfo.AppUserModelId)); }
+                catch { /* sender gone */ }
+            }
+            return senders;
+        }
+        catch { return null; }
+    }
+
     private async Task Poll()
     {
         if (_busy) return;
