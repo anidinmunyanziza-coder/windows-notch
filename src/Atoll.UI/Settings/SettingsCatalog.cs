@@ -211,6 +211,8 @@ public static class SettingsCatalog
                 Toggle("showKeyboardLayoutNotices", "Keyboard language", true,
                     "When Win+Space or Alt+Shift switches the keyboard language, the notch shows the new one. Only when you have more than one.")),
             Group("Apps",
+                Toggle("enableAppPill", "App pill", true,
+                    "Tap Right Ctrl and type an app's name: it opens, or closes if it's already open."),
                 Toggle("enableLaunchpad", "Launchpad", true,
                     "Press Ctrl+Alt+L for all your apps in a full-screen grid. Type to search, Enter opens, scroll for more pages."),
                 Choice("launchpadLook", "Launchpad look", "glass", new[]

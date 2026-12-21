@@ -51,16 +51,57 @@ public static class AppLauncher
         return await CloseAsync(name, force: verb == "kill");
     }
 
-    private static string? Open(string query)
+    private static string? Open(string query) =>
+        Best(Apps(), a => a.Name, query) is { } app ? Launch(app).Message : null;
+
+    private static (bool Ok, string Message) Launch((string Name, string Id) app)
     {
-        var best = Best(Apps(), a => a.Name, query);
-        if (best is not { } app) return null;
         try
         {
             Process.Start(new ProcessStartInfo("explorer.exe", $"shell:AppsFolder\\{app.Id}") { UseShellExecute = true });
-            return $"Opening {app.Name}…";
+            return (true, $"Opening {app.Name}…");
         }
-        catch (Exception ex) { return $"Couldn't open {app.Name}: {ex.Message}"; }
+        catch (Exception ex) { return (false, $"Couldn't open {app.Name}: {ex.Message}"); }
+    }
+
+    /// <summary>
+    /// The app pill: opens the app named, or closes it when it's already
+    /// running. "open x" / "close x" still force one or the other. Ok is false
+    /// when nothing matched or the app couldn't start.
+    /// </summary>
+    public static async Task<(bool Ok, string Message)> ToggleAsync(string query)
+    {
+        query = query.Trim();
+        if (query.Length == 0) return (false, "");
+        if (IsCommand(query))
+            return await TryRunAsync(query) is { } said ? (!said.StartsWith("Couldn't"), said) : (false, $"No app called \"{query}\"");
+
+        if (Best(Apps(), a => a.Name, query) is not { } app)
+        {
+            // Not in the Start menu: maybe a running program by that name.
+            var closed = await CloseAsync(query, force: false);
+            return closed is null ? (false, $"No app called \"{query}\"") : (true, closed);
+        }
+
+        var windows = TopWindows();
+        var programs = Programs(windows);
+        var exe = AppTarget(app.Id);
+        // Running? Same exe as the Start-menu entry, else a windowed program
+        // with the app's name (launchers like Discord's Update.exe).
+        Program? running = null;
+        if (exe is not null)
+            foreach (var p in programs)
+                if (p.Paths.Contains(exe, StringComparer.OrdinalIgnoreCase)) { running = p; break; }
+        running ??= Best(programs.Where(p => p.Windows.Count > 0), p => p.Label, app.Name, minScore: 0.85);
+        if (running is { } prog) return (true, await CloseProgramAsync(prog, force: false));
+
+        // Store apps: their window belongs to the frame host, titled with the app's name.
+        if (exe is null && Best(windows.Where(w => w.Class == "ApplicationFrameWindow"), w => w.Title, app.Name, minScore: 0.9) is { } win)
+        {
+            PostMessage(win.Handle, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+            return (true, $"Closing {win.Title}.");
+        }
+        return Launch(app);
     }
 
     /// <summary>
@@ -71,19 +112,8 @@ public static class AppLauncher
     /// </summary>
     private static async Task<string?> CloseAsync(string query, bool force)
     {
-        var self = Environment.ProcessId;
-        var session = Process.GetCurrentProcess().SessionId;
         var windows = TopWindows();
-        var programs = Process.GetProcesses()
-            .Where(p => p.Id != self && Session(p) == session && !Protected.Contains(p.ProcessName))
-            .GroupBy(p => p.ProcessName, StringComparer.OrdinalIgnoreCase)
-            .Select(g =>
-            {
-                var procs = g.ToList();
-                var pids = procs.Select(p => p.Id).ToHashSet();
-                return (Label: Describe(procs), Procs: procs, Windows: windows.Where(w => pids.Contains(w.Pid)).ToList());
-            })
-            .ToList();
+        var programs = Programs(windows);
 
         // Windowed programs first, then a window title, then a windowless
         // program (it gets ended, so it needs a closer match).
@@ -91,7 +121,31 @@ public static class AppLauncher
         if (hit is null && CloseByTitle(windows, query) is { } byTitle) return byTitle;
         hit ??= Best(programs.Where(p => p.Windows.Count == 0), p => p.Label, query, minScore: 0.85);
         if (hit is not { } prog) return null;
+        return await CloseProgramAsync(prog, force);
+    }
 
+    private readonly record struct Program(string Label, List<Process> Procs, List<TopWindow> Windows, List<string> Paths);
+
+    /// <summary>Running programs in this session, grouped by process name.</summary>
+    private static List<Program> Programs(List<TopWindow> windows)
+    {
+        var self = Environment.ProcessId;
+        var session = Process.GetCurrentProcess().SessionId;
+        return Process.GetProcesses()
+            .Where(p => p.Id != self && Session(p) == session && !Protected.Contains(p.ProcessName))
+            .GroupBy(p => p.ProcessName, StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var procs = g.ToList();
+                var pids = procs.Select(p => p.Id).ToHashSet();
+                return new Program(Describe(procs), procs, windows.Where(w => pids.Contains(w.Pid)).ToList(),
+                    procs.Select(p => ImagePath(p.Id)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+            })
+            .ToList();
+    }
+
+    private static async Task<string> CloseProgramAsync(Program prog, bool force)
+    {
         foreach (var w in prog.Windows) PostMessage(w.Handle, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
 
         if (!force)
@@ -121,6 +175,24 @@ public static class AppLauncher
         PostMessage(win.Handle, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
         return $"Closing {win.Title}.";
     }
+
+    private static string? ImagePath(int pid)
+    {
+        var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (h == IntPtr.Zero) return null;
+        try
+        {
+            var sb = new StringBuilder(1024);
+            var size = sb.Capacity;
+            return QueryFullProcessImageName(h, 0, sb, ref size) ? sb.ToString() : null;
+        }
+        finally { CloseHandle(h); }
+    }
+
+    private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+    [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder name, ref int size);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
 
     private static bool Alive(Process p)
     {

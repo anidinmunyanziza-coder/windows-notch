@@ -12,6 +12,8 @@ namespace Atoll.App;
 /// output switcher and the update restart warning.</summary>
 public partial class App
 {
+    private static KeyTap? _rightCtrl;
+
     private static void WireTools(IServiceProvider services, ISettingsService settings, ILogger logger, Func<NotchAnchor?> anchor)
     {
         var shortcuts = services.GetRequiredService<IShortcutService>();
@@ -42,6 +44,27 @@ public partial class App
         // Launchpad: Ctrl+Alt+L shows every app in a full-screen grid.
         Hotkey("launchpad", Key.L, "Launchpad", "enableLaunchpad",
             () => LaunchpadWindow.Toggle(settings.Get("launchpadLook", "glass") != "black", logger));
+
+        // App pill: a tap of Right Ctrl on its own opens a pill to type an app
+        // into; the app opens, or closes if it's already running.
+        try
+        {
+            AssistantWindow? pill = null;
+            _rightCtrl = new KeyTap(0xA3); // VK_RCONTROL
+            _rightCtrl.Tapped += () =>
+            {
+                if (!settings.Get("enableAppPill", true)) return;
+                Current.Dispatcher.BeginInvoke(() =>
+                {
+                    pill ??= new AssistantWindow(services.GetRequiredService<IAssistantService>()) { AppsOnly = true };
+                    var a = anchor();
+                    pill.Toggle(a);
+                    logger.LogInfo($"App pill: {(pill.IsShowing ? "open" : "closed")}{(a is null ? " (no notch on this screen)" : "")}");
+                });
+            };
+            Current.Exit += (_, _) => _rightCtrl?.Dispose();
+        }
+        catch (Exception ex) { logger.LogWarn($"App pill: {ex.Message}"); }
 
         // Look Up: Ctrl+Alt+D defines the selected word.
         Hotkey("lookUp", Key.D, "Look Up", "enableLookUp", () => LookUpWindow.Start(logger));

@@ -64,6 +64,10 @@ public sealed class AssistantWindow : Window
     }
     private bool _leavingInward;
     private bool _keyMode;
+
+    /// <summary>The app pill (Right Ctrl): what's typed opens that app, or
+    /// closes it when it's running. No AI and no API key involved.</summary>
+    public bool AppsOnly { get; init; }
     private CancellationTokenSource? _cts;
     private IntPtr _hwnd;
 
@@ -264,7 +268,13 @@ public sealed class AssistantWindow : Window
         Content = _root;
 
         PreviewKeyDown += OnPreviewKey;
-        Deactivated += (_, _) => { if (_phase is not (Phase.Hidden or Phase.Leaving)) Dismiss(); };
+        Deactivated += (_, _) =>
+        {
+            // The app pill may not get the foreground at once (see Open):
+            // it doesn't leave while it's still falling out of the notch.
+            if (AppsOnly && _phase == Phase.Dropping) return;
+            if (_phase is not (Phase.Hidden or Phase.Leaving)) Dismiss();
+        };
         SourceInitialized += (_, _) =>
         {
             _hwnd = new WindowInteropHelper(this).Handle;
@@ -294,7 +304,7 @@ public sealed class AssistantWindow : Window
         _cts?.Cancel();
         Layout(notch);
 
-        _keyMode = !_ai.HasApiKey;
+        _keyMode = !AppsOnly && !_ai.HasApiKey;
         ResetContent();
 
         // Start as a tiny bead overlapping the notch edge.
@@ -311,6 +321,9 @@ public sealed class AssistantWindow : Window
         _shape.Data = null;
         Show();
         PlaceWindow();
+        // A key tap seen by a hook (the app pill's Right Ctrl) gives no right
+        // to take the foreground the way a hotkey does, so force it.
+        if (AppsOnly) WindowFocus.Take(_hwnd);
         Activate();
         StartRendering();
     }
@@ -405,7 +418,7 @@ public sealed class AssistantWindow : Window
         _pillContent.Opacity = 0;
         _cardContent.Opacity = 0;
         _footer.Opacity = 0;
-        SetKeyMode(_keyMode, _keyMode ? "Paste your OpenRouter API key, then Enter" : null);
+        SetKeyMode(_keyMode, _keyMode ? "Paste your OpenRouter API key, then Enter" : AppsOnly ? "Open or close an app…" : null);
     }
 
     private void SetKeyMode(bool on, string? prompt)
@@ -451,10 +464,26 @@ public sealed class AssistantWindow : Window
         }
     }
 
+    /// <summary>App pill: opens or closes the app, then goes back into the
+    /// notch. When nothing matched, says so and stays for another try.</summary>
+    private async void SubmitApp(string text)
+    {
+        _input.IsReadOnly = true;
+        var (ok, said) = await AppLauncher.ToggleAsync(text);
+        _input.IsReadOnly = false;
+        Console.WriteLine($"[{DateTime.UtcNow:HH:mm:ss.fff}] INFO  App pill \"{text}\" -> {said}");
+        if (_phase != Phase.Input) return; // dismissed meanwhile
+        if (ok) { Dismiss(); return; }
+        _input.Text = "";
+        _placeholder.Text = said;
+        UpdatePlaceholder();
+    }
+
     private async void Submit(string text)
     {
         text = text.Trim();
         if (text.Length == 0) return;
+        if (AppsOnly) { SubmitApp(text); return; }
 
         if (text.Equals("/key", StringComparison.OrdinalIgnoreCase))
         {
@@ -646,7 +675,11 @@ public sealed class AssistantWindow : Window
                 if (_w > PillW * 0.72 && _pillContent.Opacity == 0 && !IsFading(_pillContent))
                 {
                     Fade(_pillContent, 1, 200);
-                    Dispatcher.BeginInvoke(() => { if (_keyMode) _keyBox.Focus(); else _input.Focus(); });
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        if (AppsOnly && !IsActive) WindowFocus.Take(_hwnd);
+                        if (_keyMode) _keyBox.Focus(); else _input.Focus();
+                    });
                 }
                 break;
             case Phase.Thinking:
